@@ -34,7 +34,88 @@
       font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     }
 
-    body{
+  <div id="loginScreen" style="
+  position:fixed;
+  inset:0;
+  background:#080a0f;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  z-index:9999;
+">
+  <div style="
+    width:100%;
+    max-width:420px;
+    background:#10141b;
+    border:1px solid #20242d;
+    border-radius:20px;
+    padding:32px;
+    text-align:center;
+  ">
+    <div style="
+      width:58px;
+      height:58px;
+      margin:0 auto 18px;
+      border-radius:15px;
+      background:#e53935;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:28px;
+      font-weight:900;
+    ">F</div>
+
+    <h1 style="margin-bottom:8px;">FITDESK</h1>
+
+    <p style="color:#858b96;margin-bottom:26px;">
+      Manage your gym smarter.
+    </p>
+
+    <button id="googleLoginBtn" style="
+      width:100%;
+      padding:14px;
+      border:0;
+      border-radius:12px;
+      background:#fff;
+      color:#111;
+      font-size:15px;
+      font-weight:700;
+      cursor:pointer;
+    ">
+      Continue with Google
+    </button>
+
+    <p id="loginStatus" style="
+      color:#858b96;
+      font-size:12px;
+      margin-top:15px;
+    "></p>
+  </div>
+</div>
+
+<script>
+  document.getElementById("googleLoginBtn").addEventListener("click", async () => {
+    const status = document.getElementById("loginStatus");
+
+    try {
+      status.textContent = "Signing in...";
+
+      const result = await window.fitdeskFirebase.signInWithPopup(
+        window.fitdeskFirebase.auth,
+        window.fitdeskFirebase.provider
+      );
+
+      status.textContent = "Welcome, " + (result.user.displayName || "User");
+
+      document.getElementById("loginScreen").style.display = "none";
+
+    } catch (error) {
+      console.error(error);
+      status.textContent = error.message || "Login failed.";
+    }
+  });
+</script>body{
       background:#080a0f;
       color:#f5f5f5;
       min-height:100vh;
