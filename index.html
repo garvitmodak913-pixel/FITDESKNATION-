@@ -1,6 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js";
+  import { getFirestore } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDryKdknjZTQKpUUr8clYoWcynALza22hc",
+    authDomain: "fitdesknation-5c086.firebaseapp.com",
+    projectId: "fitdesknation-5c086",
+    storageBucket: "fitdesknation-5c086.firebasestorage.app",
+    messagingSenderId: "839058072792",
+    appId: "1:839058072792:web:e70bea63799da3994623ad",
+    measurementId: "G-DXE73PBH9Y"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const provider = new GoogleAuthProvider();
+
+  window.fitdeskFirebase = { app, auth, db, provider, signInWithPopup };
+</script><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FitDesk — Gym Management</title>
