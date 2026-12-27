@@ -1,14 +1,32 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
-import { getStorage } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-storage.js';
-import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-functions.js';
+
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+
+import {
+  getFirestore
+} from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+
+import {
+  getStorage
+} from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-storage.js';
+
 import { firebaseConfig } from './firebase-config.js?v=20261227';
-const app=initializeApp(firebaseConfig);
-export const auth=getAuth(app);
-export const provider=new GoogleAuthProvider();
-export const db=getFirestore(app);
-export const storage=getStorage(app);
-export const functions=getFunctions(app);
-export {httpsCallable};
-export {signInWithPopup,signOut,onAuthStateChanged};
+
+const app = initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+export const provider = new GoogleAuthProvider();
+export const db = getFirestore(app);
+export const storage = getStorage(app);
+
+export {
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+};
