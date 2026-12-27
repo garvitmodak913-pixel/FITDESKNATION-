@@ -23,231 +23,509 @@ const app = document.getElementById('app');
 
 let user = null;
 let userDoc = null;
-let gymId = null;
 let gym = null;
+let gymId = null;
 let current = 'dashboard';
+let unlocked = false;
 
 const OWNER_NAV = [
-  ['dashboard', 'Dashboard'],
-  ['members', 'Members'],
-  ['attendance', 'Attendance'],
-  ['memberships', 'Memberships'],
-  ['payments', 'Payments'],
-  ['expenses', 'Expenses'],
-  ['enquiries', 'Enquiries'],
-  ['staff', 'Staff'],
-  ['reports', 'Reports'],
-  ['settings', 'Settings']
+  ['dashboard','Dashboard'],
+  ['members','Members'],
+  ['attendance','Attendance'],
+  ['memberships','Memberships'],
+  ['payments','Payments'],
+  ['expenses','Expenses'],
+  ['enquiries','Enquiries'],
+  ['staff','Staff'],
+  ['reports','Reports'],
+  ['settings','Settings']
 ];
 
 const ADMIN_NAV = [
-  ['admin-overview', 'Overview'],
-  ['admin-gyms', 'Gyms'],
-  ['admin-subscriptions', 'Subscriptions'],
-  ['admin-payments', 'Platform Payments'],
-  ['admin-logs', 'Logs'],
-  ['admin-settings', 'Settings']
+  ['admin-overview','Overview'],
+  ['admin-gyms','Gyms'],
+  ['admin-subscriptions','Subscriptions'],
+  ['admin-payments','Platform Payments'],
+  ['admin-logs','Logs'],
+  ['admin-settings','Settings']
 ];
 
-function esc(value = '') {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
+const esc = v => String(v ?? '')
+  .replaceAll('&','&amp;')
+  .replaceAll('<','&lt;')
+  .replaceAll('>','&gt;')
+  .replaceAll('"','&quot;')
+  .replaceAll("'","&#039;");
+
+const money = v => '₹' + Number(v || 0).toLocaleString('en-IN');
+
+function today() {
+  return new Date().toISOString().slice(0,10);
 }
 
-function fmtMoney(value = 0) {
-  return '₹' + Number(value || 0).toLocaleString('en-IN');
-}
-
-function dateISO(d = new Date()) {
-  const x = new Date(d);
-  const y = x.getFullYear();
-  const m = String(x.getMonth() + 1).padStart(2, '0');
-  const day = String(x.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function dateText(value) {
-  if (!value) return '—';
-
+function dateText(v) {
+  if (!v) return '—';
   try {
-    if (value?.toDate) value = value.toDate();
-
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-
-    return d.toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
+    if (v?.toDate) v = v.toDate();
+    return new Date(v).toLocaleDateString('en-IN',{
+      day:'2-digit',month:'short',year:'numeric'
     });
   } catch {
-    return String(value);
+    return String(v);
   }
-}
-
-function timeNow() {
-  return new Date().toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
 }
 
 function col(name) {
-  return collection(db, 'gyms', gymId, name);
+  return collection(db,'gyms',gymId,name);
 }
 
-function ref(name, id) {
-  return doc(db, 'gyms', gymId, name, id);
+function ref(name,id) {
+  return doc(db,'gyms',gymId,name,id);
 }
 
 async function rows(name) {
-  const snap = await getDocs(col(name));
-  return snap.docs.map(d => ({
-    id: d.id,
-    ...d.data()
-  }));
+  const s = await getDocs(col(name));
+  return s.docs.map(x => ({id:x.id,...x.data()}));
 }
 
-function daysUntil(date) {
-  if (!date) return 99999;
-
-  const end = new Date(date);
-  const today = new Date();
-
-  end.setHours(0, 0, 0, 0);
-  today.setHours(0, 0, 0, 0);
-
-  return Math.ceil((end - today) / 86400000);
+function monthsFrom(date,n) {
+  const d = new Date(date + 'T00:00:00');
+  d.setMonth(d.getMonth()+Number(n||0));
+  return d.toISOString().slice(0,10);
 }
 
-function addMonthsSafe(start, months) {
-  const d = new Date(start + 'T00:00:00');
-  const original = d.getDate();
-
-  d.setMonth(d.getMonth() + Number(months || 0));
-
-  if (d.getDate() !== original) {
-    d.setDate(0);
-  }
-
-  return dateISO(d);
+function daysLeft(date) {
+  if (!date) return 0;
+  const d = new Date(date);
+  const t = new Date();
+  t.setHours(0,0,0,0);
+  d.setHours(0,0,0,0);
+  return Math.ceil((d-t)/86400000);
 }
 
-async function addLog(action, details = '') {
-  if (!gymId || !user) return;
-
-  try {
-    await addDoc(col('activityLogs'), {
-      action,
-      details,
-      userId: user.uid,
-      userEmail: user.email || '',
-      createdAt: serverTimestamp()
-    });
-  } catch {
-    // Logging should never break the app.
-  }
+async function hashPin(pin) {
+  const data = new TextEncoder().encode(String(pin));
+  const hash = await crypto.subtle.digest('SHA-256',data);
+  return [...new Uint8Array(hash)]
+    .map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 
-function metric(label, value, sub = '') {
+function field(label,name,value='',type='text',required=false) {
   return `
-    <div class="metric">
-      <div class="metric-label">${esc(label)}</div>
-      <div class="metric-value">${esc(value)}</div>
-      <div class="metric-sub">${esc(sub)}</div>
+    <label class="field">
+      <span>${esc(label)}</span>
+      <input
+        name="${esc(name)}"
+        type="${esc(type)}"
+        value="${esc(value)}"
+        ${required?'required':''}
+      >
+    </label>
+  `;
+}
+
+function selectField(label,name,options,value='') {
+  return `
+    <label class="field">
+      <span>${esc(label)}</span>
+      <select name="${esc(name)}">
+        ${options.map(x=>`
+          <option value="${esc(x)}" ${x===value?'selected':''}>
+            ${esc(x)}
+          </option>
+        `).join('')}
+      </select>
+    </label>
+  `;
+}
+
+function authCard(title,text,body) {
+  return `
+    <div class="login-page">
+      <div class="login-card">
+        <div class="login-logo">F</div>
+        <div class="login-brand">
+          <strong>FITDESK</strong>
+          <span>Professional Gym Management</span>
+        </div>
+        <h1>${esc(title)}</h1>
+        <p class="login-copy">${esc(text)}</p>
+        ${body}
+      </div>
     </div>
   `;
 }
 
-function statusBadge(status = '') {
-  const s = String(status).toLowerCase();
+/* =========================
+   LOGIN
+========================= */
 
-  let cls = 'neutral';
-
-  if (
-    ['active', 'paid', 'completed', 'present', 'success'].includes(s)
-  ) cls = 'success';
-
-  if (
-    ['pending', 'expiring', 'follow-up', 'trial'].includes(s)
-  ) cls = 'warning';
-
-  if (
-    ['inactive', 'expired', 'cancelled', 'absent', 'overdue'].includes(s)
-  ) cls = 'danger';
-
-  return `<span class="badge ${cls}">${esc(status || '—')}</span>`;
-}
-
-function subscriptionLocked() {
-  if (!gym) return false;
-
-  if (gym.subscriptionStatus === 'active') return false;
-
-  if (gym.subscriptionStatus === 'expired') return true;
-
-  if (gym.status === 'active') return false;
-
-  if (gym.status === 'demo') {
-    const start = gym.demoStartedAt?.toDate
-      ? gym.demoStartedAt.toDate()
-      : gym.demoStartedAt
-        ? new Date(gym.demoStartedAt)
-        : new Date();
-
-    const diff = Math.floor((Date.now() - start.getTime()) / 86400000);
-
-    return diff >= 7;
-  }
-
-  return false;
-}
-
-function demoInfo() {
-  if (!gym || gym.status !== 'demo') return '';
-
-  const start = gym.demoStartedAt?.toDate
-    ? gym.demoStartedAt.toDate()
-    : gym.demoStartedAt
-      ? new Date(gym.demoStartedAt)
-      : new Date();
-
-  const used = Math.max(
-    0,
-    Math.floor((Date.now() - start.getTime()) / 86400000)
+async function loginScreen() {
+  app.innerHTML = authCard(
+    'Run your gym smarter.',
+    'Manage members, attendance, memberships, payments and expenses from one professional dashboard.',
+    `
+      <button class="google-btn" id="googleLogin">
+        <span>G</span> Continue with Google
+      </button>
+      <div class="login-note">
+        Secure authentication powered by Firebase.
+      </div>
+    `
   );
 
-  const left = Math.max(0, 7 - used);
+  document.getElementById('googleLogin').onclick = async e => {
+    e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Signing in...';
+
+    try {
+      await signInWithPopup(auth,provider);
+    } catch(err) {
+      alert(err?.message || 'Google sign-in failed.');
+      e.currentTarget.disabled = false;
+      e.currentTarget.innerHTML = '<span>G</span> Continue with Google';
+    }
+  };
+}
+
+/* =========================
+   PIN
+========================= */
+
+async function pinSetup() {
+  app.innerHTML = authCard(
+    'Create your PIN',
+    'Create a 6-digit PIN for your FITDESK account.',
+    `
+      <form id="pinForm" class="pin-form">
+        <input class="pin-input" name="pin" type="password"
+          inputmode="numeric" maxlength="6"
+          placeholder="••••••" required>
+        <input class="pin-input" name="confirm" type="password"
+          inputmode="numeric" maxlength="6"
+          placeholder="Confirm PIN" required>
+        <button class="primary-btn" style="width:100%">
+          Continue
+        </button>
+      </form>
+    `
+  );
+
+  document.getElementById('pinForm').onsubmit = async e => {
+    e.preventDefault();
+
+    const d = Object.fromEntries(new FormData(e.target));
+
+    if (!/^\d{6}$/.test(d.pin))
+      return alert('PIN must be exactly 6 digits.');
+
+    if (d.pin !== d.confirm)
+      return alert('PINs do not match.');
+
+    const pinHash = await hashPin(d.pin);
+
+    await updateDoc(doc(db,'users',user.uid),{
+      pinHash,
+      pinSetAt:serverTimestamp()
+    });
+
+    userDoc.pinHash = pinHash;
+    unlocked = true;
+    await load();
+  };
+}
+
+async function pinLogin(admin=false) {
+  app.innerHTML = authCard(
+    admin ? 'Super Admin' : 'Welcome back',
+    'Enter your 6-digit PIN to continue.',
+    `
+      <form id="pinForm" class="pin-form">
+        <input class="pin-input" name="pin" type="password"
+          inputmode="numeric" maxlength="6"
+          placeholder="••••••" required>
+        <button class="primary-btn" style="width:100%">
+          Unlock FITDESK
+        </button>
+        <button type="button" class="text-btn"
+          id="otherAccount" style="width:100%;margin-top:10px">
+          Use another Google account
+        </button>
+      </form>
+    `
+  );
+
+  document.getElementById('pinForm').onsubmit = async e => {
+    e.preventDefault();
+
+    const pin = String(
+      new FormData(e.target).get('pin') || ''
+    );
+
+    if (!/^\d{6}$/.test(pin))
+      return alert('Enter your 6-digit PIN.');
+
+    const entered = await hashPin(pin);
+    const expected = admin
+      ? await hashPin('070809')
+      : userDoc?.pinHash;
+
+    if (!expected || entered !== expected)
+      return alert('Incorrect PIN.');
+
+    unlocked = true;
+    await load();
+  };
+
+  document.getElementById('otherAccount').onclick =
+    () => signOut(auth);
+}
+
+/* =========================
+   GYM SETUP
+========================= */
+
+async function gymSetup() {
+  app.innerHTML = authCard(
+    'Set up your gym',
+    'Add your gym details to start the 7-day FITDESK demo.',
+    `
+      <form id="gymForm" class="formgrid">
+        ${field('Gym name','name','', 'text',true)}
+        ${field('Phone','phone','', 'tel',true)}
+        ${field('Email','email',user?.email||'','email')}
+        ${field('Address','address')}
+        <div style="grid-column:1/-1">
+          <button class="primary-btn" style="width:100%">
+            Create Gym & Continue
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  document.getElementById('gymForm').onsubmit = async e => {
+    e.preventDefault();
+
+    const d = Object.fromEntries(new FormData(e.target));
+
+    if (!d.name?.trim())
+      return alert('Enter gym name.');
+
+    if (!d.phone?.trim())
+      return alert('Enter gym phone number.');
+
+    const r = doc(collection(db,'gyms'));
+
+    await setDoc(r,{
+      ownerId:user.uid,
+      ownerEmail:user.email||'',
+      name:d.name.trim(),
+      phone:d.phone.trim(),
+      email:d.email?.trim()||'',
+      address:d.address?.trim()||'',
+      status:'demo',
+      subscriptionStatus:'demo',
+      demoStartedAt:serverTimestamp(),
+      createdAt:serverTimestamp()
+    });
+
+    await updateDoc(doc(db,'users',user.uid),{
+      gymId:r.id
+    });
+
+    gymId = r.id;
+    gym = {
+      id:r.id,
+      name:d.name.trim(),
+      phone:d.phone.trim(),
+      email:d.email?.trim()||'',
+      address:d.address?.trim()||'',
+      status:'demo',
+      subscriptionStatus:'demo',
+      demoStartedAt:new Date()
+    };
+
+    userDoc.gymId = r.id;
+    unlocked = true;
+
+    await load();
+  };
+}
+
+/* =========================
+   WORKSPACE
+========================= */
+
+async function workspace() {
+  const ur = doc(db,'users',user.uid);
+  const snap = await getDoc(ur);
+
+  const adminEmail =
+    String(user.email||'').toLowerCase() ===
+    'garvitmodak913@gmail.com';
+
+  if (!snap.exists()) {
+    userDoc = {
+      uid:user.uid,
+      name:user.displayName||'Gym Owner',
+      email:user.email||'',
+      role:adminEmail?'superAdmin':'owner',
+      createdAt:serverTimestamp()
+    };
+
+    await setDoc(ur,userDoc);
+  } else {
+    userDoc = {
+      id:snap.id,
+      ...snap.data()
+    };
+
+    if (adminEmail && userDoc.role !== 'superAdmin') {
+      await updateDoc(ur,{role:'superAdmin'});
+      userDoc.role='superAdmin';
+    }
+  }
+
+  if (userDoc.role === 'superAdmin') {
+    gymId=null;
+    gym=null;
+    return;
+  }
+
+  gymId=userDoc.gymId||null;
+
+  if (!gymId) {
+    gym=null;
+    return;
+  }
+
+  const gs=await getDoc(doc(db,'gyms',gymId));
+
+  gym=gs.exists()
+    ? {id:gs.id,...gs.data()}
+    : null;
+}
+
+function demoExpired() {
+  if (!gym) return false;
+
+  if (
+    gym.subscriptionStatus==='active' ||
+    gym.status==='active'
+  ) return false;
+
+  if (gym.subscriptionStatus==='expired')
+    return true;
+
+  if (gym.status!=='demo')
+    return false;
+
+  const start =
+    gym.demoStartedAt?.toDate
+      ? gym.demoStartedAt.toDate()
+      : new Date(gym.demoStartedAt||Date.now());
+
+  return Date.now()-start.getTime() >= 7*86400000;
+}
+
+function demoBanner() {
+  if (!gym || gym.status!=='demo') return '';
+
+  const start =
+    gym.demoStartedAt?.toDate
+      ? gym.demoStartedAt.toDate()
+      : new Date(gym.demoStartedAt||Date.now());
+
+  const used=Math.floor(
+    (Date.now()-start.getTime())/86400000
+  );
+
+  const left=Math.max(0,7-used);
 
   return `
     <div class="demo-banner">
       <div>
         <strong>FITDESK Demo</strong>
-        <span>${left} day${left === 1 ? '' : 's'} remaining</span>
+        <span>${left} day${left===1?'':'s'} remaining</span>
       </div>
-      <span>Upgrade to continue after demo</span>
+      <span>Activate before your demo ends</span>
     </div>
   `;
 }
 
-function shell(content, title = 'Dashboard') {
-  const isAdmin = userDoc?.role === 'superAdmin';
-  const nav = isAdmin ? ADMIN_NAV : OWNER_NAV;
+async function subscriptionLock() {
+  app.innerHTML = authCard(
+    'Demo ended',
+    'Your 7-day FITDESK demo has ended.',
+    `
+      <div class="fd-panel" style="margin-top:18px">
+        <div class="summary-list">
+          <div>
+            <span>Gym</span>
+            <strong>${esc(gym?.name||'Your Gym')}</strong>
+          </div>
+          <div>
+            <span>Status</span>
+            <strong>Demo expired</strong>
+          </div>
+        </div>
+
+        <button class="primary-btn"
+          id="activate"
+          style="width:100%;margin-top:18px">
+          Contact FITDESK to Activate
+        </button>
+      </div>
+
+      <button class="text-btn"
+        id="logout"
+        style="width:100%;margin-top:12px">
+        Sign out
+      </button>
+    `
+  );
+
+  document.getElementById('activate').onclick=()=>{
+    alert('FITDESK activation/payment flow will be connected here.');
+  };
+
+  document.getElementById('logout').onclick=()=>signOut(auth);
+}
+
+/* =========================
+   SHELL
+========================= */
+
+function icon(id) {
+  return {
+    dashboard:'⌂',
+    members:'◉',
+    attendance:'✓',
+    memberships:'◫',
+    payments:'₹',
+    expenses:'↗',
+    enquiries:'✉',
+    staff:'♙',
+    reports:'▥',
+    settings:'⚙',
+    'admin-overview':'⌂',
+    'admin-gyms':'◉',
+    'admin-subscriptions':'◫',
+    'admin-payments':'₹',
+    'admin-logs':'▤',
+    'admin-settings':'⚙'
+  }[id]||'•';
+}
+
+function shell(content,title) {
+  const admin=userDoc?.role==='superAdmin';
+  const nav=admin?ADMIN_NAV:OWNER_NAV;
 
   return `
     <div class="fd-app">
       <aside class="side">
+
         <div class="brand">
           <div class="brand-mark">F</div>
           <div>
@@ -257,10 +535,11 @@ function shell(content, title = 'Dashboard') {
         </div>
 
         <div class="nav">
-          ${nav.map(([id, label]) => `
-            <button class="nav-item ${current === id ? 'active' : ''}" data-nav="${id}">
-              <span>${navIcon(id)}</span>
-              <b>${esc(label)}</b>
+          ${nav.map(x=>`
+            <button class="nav-item ${current===x[0]?'active':''}"
+              data-nav="${x[0]}">
+              <span>${icon(x[0])}</span>
+              <b>${esc(x[1])}</b>
             </button>
           `).join('')}
         </div>
@@ -268,29 +547,33 @@ function shell(content, title = 'Dashboard') {
         <div class="side-bottom">
           <div class="user-mini">
             <div class="avatar">
-              ${esc((user?.displayName || user?.email || 'U').charAt(0).toUpperCase())}
+              ${esc((user?.displayName||user?.email||'U')[0].toUpperCase())}
             </div>
             <div>
-              <strong>${esc(user?.displayName || 'User')}</strong>
-              <span>${esc(user?.email || '')}</span>
+              <strong>${esc(user?.displayName||'User')}</strong>
+              <span>${esc(user?.email||'')}</span>
             </div>
           </div>
 
-          <button class="logout-btn" id="logoutBtn">Sign out</button>
+          <button class="logout-btn" id="logoutBtn">
+            Sign out
+          </button>
         </div>
       </aside>
 
       <main class="main">
         <header class="top">
           <div>
-            <div class="eyebrow">${esc(gym?.name || 'FITDESK')}</div>
+            <div class="eyebrow">
+              ${esc(gym?.name||'FITDESK')}
+            </div>
             <h1>${esc(title)}</h1>
           </div>
 
           <div class="top-right">
-            <span class="date-chip">${dateText(dateISO())}</span>
-            <button class="top-avatar" id="topAvatar">
-              ${esc((user?.displayName || user?.email || 'U').charAt(0).toUpperCase())}
+            <span class="date-chip">${dateText(today())}</span>
+            <button class="top-avatar">
+              ${esc((user?.displayName||user?.email||'U')[0].toUpperCase())}
             </button>
           </div>
         </header>
@@ -301,44 +584,27 @@ function shell(content, title = 'Dashboard') {
   `;
 }
 
-function navIcon(id) {
-  const icons = {
-    dashboard: '⌂',
-    members: '◉',
-    attendance: '✓',
-    memberships: '◫',
-    payments: '₹',
-    expenses: '↗',
-    enquiries: '✉',
-    staff: '♙',
-    reports: '▥',
-    settings: '⚙',
-    'admin-overview': '⌂',
-    'admin-gyms': '◉',
-    'admin-subscriptions': '◫',
-    'admin-payments': '₹',
-    'admin-logs': '▤',
-    'admin-settings': '⚙'
-  };
-
-  return icons[id] || '•';
+function empty(text) {
+  return `<div class="empty-state">${esc(text)}</div>`;
 }
 
-function tablePage(title, subtitle, actionText, actionId, body) {
+function pageHead(title,sub,button='',id='') {
   return `
     <section class="page-head">
       <div>
         <h2>${esc(title)}</h2>
-        <p>${esc(subtitle)}</p>
+        <p>${esc(sub)}</p>
       </div>
-      ${actionText ? `<button class="primary-btn" id="${esc(actionId)}">${esc(actionText)}</button>` : ''}
+      ${button?`
+        <button class="primary-btn" id="${id}">
+          ${esc(button)}
+        </button>
+      `:''}
     </section>
-
-    ${body}
   `;
 }
 
-function modal(title, body, id = 'modal') {
+function modal(title,body,id) {
   return `
     <div class="modalback" id="${id}">
       <div class="modal">
@@ -347,17 +613,19 @@ function modal(title, body, id = 'modal') {
             <h3>${esc(title)}</h3>
             <p>Enter the details below.</p>
           </div>
-          <button class="icon-btn" data-close-modal="${id}">×</button>
+          <button class="icon-btn" data-close="${id}">×</button>
         </div>
 
         <form id="${id}Form">
           ${body}
 
           <div class="modal-actions">
-            <button type="button" class="secondary-btn" data-close-modal="${id}">
+            <button type="button"
+              class="secondary-btn"
+              data-close="${id}">
               Cancel
             </button>
-            <button type="submit" class="primary-btn">
+            <button class="primary-btn">
               Save
             </button>
           </div>
@@ -367,199 +635,12 @@ function modal(title, body, id = 'modal') {
   `;
 }
 
-function field(label, name, value = '', type = 'text', required = false, placeholder = '') {
-  return `
-    <label class="field">
-      <span>${esc(label)}</span>
-      <input
-        type="${esc(type)}"
-        name="${esc(name)}"
-        value="${esc(value)}"
-        placeholder="${esc(placeholder)}"
-        ${required ? 'required' : ''}
-      >
-    </label>
-  `;
-}
-
-function selectField(label, name, options, value = '', required = false) {
-  return `
-    <label class="field">
-      <span>${esc(label)}</span>
-      <select name="${esc(name)}" ${required ? 'required' : ''}>
-        ${options.map(o => {
-          const item = typeof o === 'string'
-            ? { value: o, label: o }
-            : o;
-
-          return `
-            <option
-              value="${esc(item.value)}"
-              ${String(item.value) === String(value) ? 'selected' : ''}
-            >
-              ${esc(item.label)}
-            </option>
-          `;
-        }).join('')}
-      </select>
-    </label>
-  `;
-}
-
-function searchBox(placeholder = 'Search...') {
-  return `
-    <div class="searchbox">
-      <span>⌕</span>
-      <input id="pageSearch" placeholder="${esc(placeholder)}">
-    </div>
-  `;
-}
-
-function attachSearch() {
-  const input = document.getElementById('pageSearch');
-
-  if (!input) return;
-
-  input.addEventListener('input', () => {
-    const q = input.value.toLowerCase().trim();
-
-    document.querySelectorAll('[data-searchable]').forEach(el => {
-      el.style.display =
-        !q || el.textContent.toLowerCase().includes(q)
-          ? ''
-          : 'none';
-    });
-  });
-}
-
-async function loginScreen() {
-  app.innerHTML = `
-    <div class="login-page">
-      <div class="login-card">
-        <div class="login-logo">F</div>
-
-        <div class="login-brand">
-          <strong>FITDESK</strong>
-          <span>Professional Gym Management</span>
-        </div>
-
-        <h1>Run your gym smarter.</h1>
-        <p class="login-copy">
-          Manage members, attendance, memberships, payments and expenses
-          from one professional dashboard.
-        </p>
-
-        <button class="google-btn" id="googleLogin">
-          <span>G</span>
-          Continue with Google
-        </button>
-
-        <div class="login-note">
-          Secure sign-in powered by Firebase Authentication.
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('googleLogin').onclick = async () => {
-    const btn = document.getElementById('googleLogin');
-
-    btn.disabled = true;
-    btn.textContent = 'Signing in...';
-
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (err) {
-      console.error(err);
-
-      alert(
-        'Google sign-in failed.\n\n' +
-        (err?.message || 'Please try again.')
-      );
-
-      btn.disabled = false;
-      btn.innerHTML = '<span>G</span> Continue with Google';
-    }
-  };
-}
-
-async function ensureUserWorkspace() {
-  if (!user) return;
-
-  const userRef = doc(db, 'users', user.uid);
-  const userSnap = await getDoc(userRef);
-
-  if (!userSnap.exists()) {
-    userDoc = {
-      uid: user.uid,
-      name: user.displayName || 'Gym Owner',
-      email: user.email || '',
-      role: 'owner',
-      createdAt: serverTimestamp()
-    };
-
-    await setDoc(userRef, userDoc);
-  } else {
-    userDoc = {
-      id: userSnap.id,
-      ...userSnap.data()
-    };
-  }
-
-  if (userDoc.role === 'superAdmin') {
-    gymId = null;
-    gym = null;
-    return;
-  }
-
-  if (!userDoc.gymId) {
-    const gymRef = doc(collection(db, 'gyms'));
-
-    const gymData = {
-      ownerId: user.uid,
-      ownerEmail: user.email || '',
-      name: 'My Gym',
-      phone: '',
-      email: user.email || '',
-      address: '',
-      status: 'demo',
-      subscriptionStatus: 'demo',
-      demoStartedAt: serverTimestamp(),
-      createdAt: serverTimestamp()
-    };
-
-    await setDoc(gymRef, gymData);
-
-    gymId = gymRef.id;
-
-    await updateDoc(userRef, {
-      gymId
-    });
-
-    userDoc.gymId = gymId;
-  } else {
-    gymId = userDoc.gymId;
-  }
-
-  const gymSnap = await getDoc(doc(db, 'gyms', gymId));
-
-  if (gymSnap.exists()) {
-    gym = {
-      id: gymSnap.id,
-      ...gymSnap.data()
-    };
-  }
-}
+/* =========================
+   DASHBOARD
+========================= */
 
 async function dashboard() {
-  const [
-    members,
-    memberships,
-    payments,
-    expenses,
-    attendance,
-    enquiries
-  ] = await Promise.all([
+  const [m,ms,p,e,a,q]=await Promise.all([
     rows('members'),
     rows('memberships'),
     rows('payments'),
@@ -568,100 +649,113 @@ async function dashboard() {
     rows('enquiries')
   ]);
 
-  const today = dateISO();
-  const month = today.slice(0, 7);
+  const month=today().slice(0,7);
 
-  const activeMembers = members.filter(
-    x => (x.status || 'active').toLowerCase() === 'active'
+  const active=m.filter(x=>
+    String(x.status||'active').toLowerCase()==='active'
   ).length;
 
-  const activeMemberships = memberships.filter(
-    x =>
-      x.status === 'active' &&
-      daysUntil(x.endDate) >= 0
+  const activeMs=ms.filter(x=>
+    x.status==='active' && daysLeft(x.endDate)>=0
   ).length;
 
-  const todayAttendance = attendance.filter(
-    x => x.date === today
-  ).length;
+  const attendance=a.filter(x=>x.date===today()).length;
 
-  const monthlyRevenue = payments
-    .filter(x => String(x.date || '').startsWith(month))
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+  const revenue=p
+    .filter(x=>String(x.date||'').startsWith(month))
+    .reduce((s,x)=>s+Number(x.amount||0),0);
 
-  const monthlyExpenses = expenses
-    .filter(x => String(x.date || '').startsWith(month))
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+  const expense=e
+    .filter(x=>String(x.date||'').startsWith(month))
+    .reduce((s,x)=>s+Number(x.amount||0),0);
 
-  const pendingFees = memberships.reduce(
-    (sum, x) => sum + Number(x.pendingAmount || 0),
-    0
+  const pending=ms.reduce(
+    (s,x)=>s+Number(x.pendingAmount||0),0
   );
 
-  const expiring = memberships
-    .filter(x => {
-      const d = daysUntil(x.endDate);
-      return d >= 0 && d <= 7;
-    })
-    .sort((a, b) => daysUntil(a.endDate) - daysUntil(b.endDate))
-    .slice(0, 5);
-
-  const recentAttendance = attendance
-    .filter(x => x.date === today)
-    .slice(-5)
-    .reverse();
-
-  const recentEnquiries = enquiries
-    .slice()
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-    .slice(0, 5);
-
   return shell(`
-    ${demoInfo()}
+    ${demoBanner()}
 
     <section class="fd-hero">
       <div>
-        <span class="eyebrow">${esc(greeting())}</span>
-        <h2>${esc(user?.displayName?.split(' ')[0] || 'Owner')} 👋</h2>
-        <p>Here’s what’s happening at ${esc(gym?.name || 'your gym')} today.</p>
+        <span class="eyebrow">WELCOME</span>
+        <h2>${esc((user?.displayName||'Owner').split(' ')[0])} 👋</h2>
+        <p>
+          Here's what's happening at
+          ${esc(gym?.name||'your gym')} today.
+        </p>
       </div>
 
       <div class="hero-actions">
-        <button class="primary-btn" data-nav="members">+ Add Member</button>
-        <button class="secondary-btn" data-nav="attendance">Mark Attendance</button>
+        <button class="primary-btn" data-nav="members">
+          + Add Member
+        </button>
+        <button class="secondary-btn" data-nav="attendance">
+          Mark Attendance
+        </button>
       </div>
     </section>
 
     <section class="fd-stats">
-      ${metric('Active Members', activeMembers, `${members.length} total members`)}
-      ${metric('Active Memberships', activeMemberships, `${memberships.length} total memberships`)}
-      ${metric("Today's Attendance", todayAttendance, today)}
-      ${metric('Monthly Revenue', fmtMoney(monthlyRevenue), month)}
-      ${metric('Monthly Expenses', fmtMoney(monthlyExpenses), month)}
-      ${metric('Pending Fees', fmtMoney(pendingFees), 'Outstanding')}
+      <div class="metric">
+        <div class="metric-label">Active Members</div>
+        <div class="metric-value">${active}</div>
+        <div class="metric-sub">${m.length} total</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Memberships</div>
+        <div class="metric-value">${activeMs}</div>
+        <div class="metric-sub">Active</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Today's Attendance</div>
+        <div class="metric-value">${attendance}</div>
+        <div class="metric-sub">${today()}</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Revenue</div>
+        <div class="metric-value">${money(revenue)}</div>
+        <div class="metric-sub">This month</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Expenses</div>
+        <div class="metric-value">${money(expense)}</div>
+        <div class="metric-sub">This month</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Pending Fees</div>
+        <div class="metric-value">${money(pending)}</div>
+        <div class="metric-sub">Outstanding</div>
+      </div>
     </section>
 
     <section class="fd-grid-two">
+
       <div class="fd-panel">
         <div class="panel-head">
           <div>
             <h3>Financial Overview</h3>
-            <p>This month's numbers</p>
+            <p>This month's performance</p>
           </div>
         </div>
 
         <div class="fd-revenue">
           <div>
             <span>Revenue</span>
-            <strong>${fmtMoney(monthlyRevenue)}</strong>
+            <strong>${money(revenue)}</strong>
           </div>
           <div>
             <span>Expenses</span>
-            <strong>${fmtMoney(monthlyExpenses)}</strong>
+            <strong>${money(expense)}</strong>
           </div>
           <div>
             <span>Net</span>
-            <strong>${fmtMoney(monthlyRevenue - monthlyExpenses)}</strong>
+            <strong>${money(revenue-expense)}</strong>
           </div>
         </div>
       </div>
@@ -670,1030 +764,918 @@ async function dashboard() {
         <div class="panel-head">
           <div>
             <h3>Quick Actions</h3>
-            <p>Common gym tasks</p>
+            <p>Common tasks</p>
           </div>
         </div>
 
         <div class="quick-grid">
           <button data-nav="members">Add Member</button>
           <button data-nav="attendance">Attendance</button>
-          <button data-nav="payments">Record Payment</button>
-          <button data-nav="enquiries">New Enquiry</button>
+          <button data-nav="payments">Payment</button>
+          <button data-nav="enquiries">Enquiry</button>
         </div>
       </div>
-    </section>
 
-    <section class="fd-grid-two">
-      <div class="fd-panel">
-        <div class="panel-head">
-          <div>
-            <h3>Memberships Expiring</h3>
-            <p>Next 7 days</p>
-          </div>
-          <button class="text-btn" data-nav="memberships">View all</button>
-        </div>
-
-        ${
-          expiring.length
-            ? `<div class="mini-list">
-                ${expiring.map(x => `
-                  <div class="mini-row">
-                    <div>
-                      <strong>${esc(x.memberName || 'Member')}</strong>
-                      <span>${esc(x.plan || 'Membership')}</span>
-                    </div>
-                    <div class="right">
-                      ${statusBadge(daysUntil(x.endDate) === 0 ? 'Today' : `${daysUntil(x.endDate)} days`)}
-                      <small>${dateText(x.endDate)}</small>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>`
-            : `<div class="empty-state">No memberships expiring in the next 7 days.</div>`
-        }
-      </div>
-
-      <div class="fd-panel">
-        <div class="panel-head">
-          <div>
-            <h3>Today's Attendance</h3>
-            <p>${todayAttendance} check-ins</p>
-          </div>
-          <button class="text-btn" data-nav="attendance">View all</button>
-        </div>
-
-        ${
-          recentAttendance.length
-            ? `<div class="mini-list">
-                ${recentAttendance.map(x => `
-                  <div class="mini-row">
-                    <div>
-                      <strong>${esc(x.memberName || 'Member')}</strong>
-                      <span>${esc(x.time || '')}</span>
-                    </div>
-                    ${statusBadge('Present')}
-                  </div>
-                `).join('')}
-              </div>`
-            : `<div class="empty-state">No attendance recorded today.</div>`
-        }
-      </div>
     </section>
 
     <section class="fd-panel">
       <div class="panel-head">
         <div>
-          <h3>Recent Enquiries</h3>
-          <p>Latest prospective members</p>
+          <h3>Memberships Expiring</h3>
+          <p>Next 7 days</p>
         </div>
-        <button class="text-btn" data-nav="enquiries">View all</button>
       </div>
 
       ${
-        recentEnquiries.length
-          ? `<div class="mini-list">
-              ${recentEnquiries.map(x => `
+        ms.filter(x=>daysLeft(x.endDate)>=0&&daysLeft(x.endDate)<=7).length
+        ? `
+          <div class="mini-list">
+            ${ms
+              .filter(x=>daysLeft(x.endDate)>=0&&daysLeft(x.endDate)<=7)
+              .slice(0,8)
+              .map(x=>`
                 <div class="mini-row">
                   <div>
-                    <strong>${esc(x.name || 'Enquiry')}</strong>
-                    <span>${esc(x.phone || '')} · ${esc(x.source || 'Direct')}</span>
+                    <strong>${esc(x.memberName)}</strong>
+                    <span>${esc(x.plan||'Membership')}</span>
                   </div>
-                  ${statusBadge(x.status || 'New')}
+                  <div>
+                    <strong>${daysLeft(x.endDate)} days</strong>
+                    <small>${dateText(x.endDate)}</small>
+                  </div>
                 </div>
               `).join('')}
-            </div>`
-          : `<div class="empty-state">No enquiries yet.</div>`
+          </div>
+        `
+        : empty('No memberships expiring soon.')
       }
     </section>
-  `, 'Dashboard');
+  `,'Dashboard');
 }
+
+/* =========================
+   MEMBERS
+========================= */
 
 async function membersPage() {
-  const members = await rows('members');
+  const data=await rows('members');
 
-  return shell(
-    tablePage(
-      'Members',
-      'Manage your gym members.',
-      '+ Add Member',
-      'addMemberBtn',
-      `
-        ${searchBox('Search members...')}
+  return shell(`
+    ${pageHead('Members','Manage your gym members.','+ Add Member','addBtn')}
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Join Date</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                members.length
-                  ? members.map(m => `
-                    <tr data-searchable>
-                      <td>
-                        <strong>${esc(m.name)}</strong>
-                        <small>${esc(m.email || '')}</small>
-                      </td>
-                      <td>${esc(m.phone || '—')}</td>
-                      <td>${dateText(m.joinDate)}</td>
-                      <td>${statusBadge(m.status || 'active')}</td>
-                      <td>
-                        <div class="row-actions">
-                          <button class="icon-btn" data-edit-member="${m.id}">Edit</button>
-                          <button class="icon-btn danger-btn" data-delete-member="${m.id}">Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="5"><div class="empty-state">No members yet. Add your first member.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Members'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>Join Date</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.map(x=>`
+                <tr>
+                  <td>
+                    <strong>${esc(x.name)}</strong>
+                    <small>${esc(x.email||'')}</small>
+                  </td>
+                  <td>${esc(x.phone||'—')}</td>
+                  <td>${dateText(x.joinDate)}</td>
+                  <td>${esc(x.status||'active')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-edit-member="${x.id}">
+                      Edit
+                    </button>
+                    <button class="icon-btn"
+                      data-delete-member="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="5">${empty('No members yet.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Members');
 }
 
-function memberModal(member = {}) {
+function memberModal(item={}) {
   return modal(
-    member.id ? 'Edit Member' : 'Add Member',
+    item.id?'Edit Member':'Add Member',
     `
-      <div class="formgrid">
-        ${field('Full Name', 'name', member.name || '', 'text', true)}
-        ${field('Phone', 'phone', member.phone || '', 'tel', true)}
-        ${field('Email', 'email', member.email || '', 'email')}
-        ${field('Join Date', 'joinDate', member.joinDate || dateISO(), 'date', true)}
-        ${selectField(
-          'Status',
-          'status',
-          ['active', 'inactive'],
-          member.status || 'active'
-        )}
-        ${field('Notes', 'notes', member.notes || '', 'text')}
-      </div>
+      ${field('Name','name',item.name||'','text',true)}
+      ${field('Phone','phone',item.phone||'','tel',true)}
+      ${field('Email','email',item.email||'','email')}
+      ${field('Join Date','joinDate',item.joinDate||today(),'date')}
+      ${selectField('Status','status',['active','inactive'],item.status||'active')}
     `,
     'memberModal'
   );
 }
 
+/* =========================
+   ATTENDANCE
+========================= */
+
 async function attendancePage() {
-  const [attendance, members] = await Promise.all([
-    rows('attendance'),
-    rows('members')
-  ]);
+  const data=await rows('attendance');
 
-  const today = dateISO();
-
-  const todayRows = attendance
-    .filter(x => x.date === today)
-    .reverse();
-
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Attendance',
       'Track daily member check-ins.',
-      'Mark Attendance',
-      'addAttendanceBtn',
-      `
-        <div class="summary-strip">
-          <div>
-            <span>Today</span>
-            <strong>${todayRows.length}</strong>
-          </div>
-          <div>
-            <span>Active members</span>
-            <strong>${members.filter(x => x.status !== 'inactive').length}</strong>
-          </div>
-        </div>
+      '+ Mark Attendance',
+      'attendanceBtn'
+    )}
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Date</th>
-                <th>Time</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                todayRows.length
-                  ? todayRows.map(a => `
-                    <tr>
-                      <td><strong>${esc(a.memberName)}</strong></td>
-                      <td>${dateText(a.date)}</td>
-                      <td>${esc(a.time || '—')}</td>
-                      <td>${statusBadge(a.status || 'Present')}</td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="4"><div class="empty-state">No attendance recorded today.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Attendance'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.slice().reverse().map(x=>`
+                <tr>
+                  <td><strong>${esc(x.memberName)}</strong></td>
+                  <td>${dateText(x.date)}</td>
+                  <td>${esc(x.time||'')}</td>
+                  <td>${esc(x.status||'Present')}</td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="4">${empty('No attendance records.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Attendance');
 }
 
-function attendanceModal(members = []) {
+function attendanceModal(members) {
   return modal(
     'Mark Attendance',
     `
-      <div class="formgrid">
-        ${selectField(
-          'Member',
-          'memberId',
-          members
-            .filter(x => x.status !== 'inactive')
-            .map(x => ({
-              value: x.id,
-              label: x.name
-            })),
-          '',
-          true
-        )}
-
-        ${field('Date', 'date', dateISO(), 'date', true)}
-        ${field('Time', 'time', timeNow(), 'time', true)}
-
-        ${selectField(
-          'Status',
-          'status',
-          ['Present', 'Late'],
-          'Present'
-        )}
-      </div>
+      ${selectField(
+        'Member',
+        'memberId',
+        members.map(x=>({value:x.id,label:x.name}))
+      )}
+      ${field('Date','date',today(),'date',true)}
+      ${field('Time','time',
+        new Date().toLocaleTimeString('en-IN',{
+          hour:'2-digit',minute:'2-digit',hour12:false
+        }),
+        'time'
+      )}
+      ${selectField('Status','status',['Present','Absent'],'Present')}
     `,
     'attendanceModal'
   );
 }
 
+/* =========================
+   MEMBERSHIPS
+========================= */
+
 async function membershipsPage() {
-  const memberships = await rows('memberships');
+  const data=await rows('memberships');
 
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Memberships',
-      'Manage plans and membership periods.',
+      'Manage plans and expiry dates.',
       '+ Add Membership',
-      'addMembershipBtn',
-      `
-        ${searchBox('Search memberships...')}
+      'membershipBtn'
+    )}
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Plan</th>
-                <th>Period</th>
-                <th>Amount</th>
-                <th>Pending</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                memberships.length
-                  ? memberships.map(m => `
-                    <tr data-searchable>
-                      <td><strong>${esc(m.memberName || '')}</strong></td>
-                      <td>${esc(m.plan || '')}</td>
-                      <td>
-                        <small>${dateText(m.startDate)} → ${dateText(m.endDate)}</small>
-                      </td>
-                      <td>${fmtMoney(m.amount)}</td>
-                      <td>${fmtMoney(m.pendingAmount)}</td>
-                      <td>${statusBadge(m.status || 'active')}</td>
-                      <td>
-                        <div class="row-actions">
-                          <button class="icon-btn" data-edit-membership="${m.id}">Edit</button>
-                          <button class="icon-btn danger-btn" data-delete-membership="${m.id}">Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="7"><div class="empty-state">No memberships yet.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Memberships'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Plan</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Amount</th>
+              <th>Pending</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.map(x=>`
+                <tr>
+                  <td><strong>${esc(x.memberName)}</strong></td>
+                  <td>${esc(x.plan||'')}</td>
+                  <td>${dateText(x.startDate)}</td>
+                  <td>${dateText(x.endDate)}</td>
+                  <td>${money(x.amount)}</td>
+                  <td>${money(x.pendingAmount)}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-edit-membership="${x.id}">
+                      Edit
+                    </button>
+                    <button class="icon-btn"
+                      data-delete-membership="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="7">${empty('No memberships yet.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Memberships');
 }
 
-function membershipModal(membership = {}, members = []) {
+function membershipModal(item={},members=[]) {
   return modal(
-    membership.id ? 'Edit Membership' : 'Add Membership',
+    item.id?'Edit Membership':'Add Membership',
     `
-      <div class="formgrid">
-        ${selectField(
-          'Member',
-          'memberId',
-          members.map(x => ({
-            value: x.id,
-            label: x.name
-          })),
-          membership.memberId || '',
-          true
-        )}
+      ${selectField(
+        'Member',
+        'memberId',
+        members.map(x=>({value:x.id,label:x.name})),
+        item.memberId||''
+      )}
 
-        ${field('Plan Name', 'plan', membership.plan || 'Monthly', 'text', true)}
-        ${field('Start Date', 'startDate', membership.startDate || dateISO(), 'date', true)}
-        ${field('Duration (months)', 'duration', membership.duration || 1, 'number', true)}
-        ${field('Amount', 'amount', membership.amount || '', 'number', true)}
-        ${field('Paid Amount', 'paidAmount', membership.paidAmount || '', 'number')}
-        ${selectField(
-          'Status',
-          'status',
-          ['active', 'expired', 'cancelled'],
-          membership.status || 'active'
-        )}
-      </div>
+      ${field('Plan','plan',item.plan||'Monthly','text',true)}
+      ${field('Start Date','startDate',item.startDate||today(),'date',true)}
+      ${field('Duration (months)','duration',item.duration||1,'number',true)}
+      ${field('Amount','amount',item.amount||0,'number',true)}
+      ${field('Paid Amount','paidAmount',item.paidAmount||0,'number')}
+      ${selectField(
+        'Status',
+        'status',
+        ['active','expired','cancelled'],
+        item.status||'active'
+      )}
     `,
     'membershipModal'
   );
 }
 
+/* =========================
+   PAYMENTS
+========================= */
+
 async function paymentsPage() {
-  const payments = await rows('payments');
+  const data=await rows('payments');
 
-  payments.sort((a, b) =>
-    String(b.date || '').localeCompare(String(a.date || ''))
-  );
-
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Payments',
       'Record and track member payments.',
       '+ Record Payment',
-      'addPaymentBtn',
-      `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Amount</th>
-                <th>Date</th>
-                <th>Mode</th>
-                <th>Note</th>
-                <th></th>
-              </tr>
-            </thead>
+      'paymentBtn'
+    )}
 
-            <tbody>
-              ${
-                payments.length
-                  ? payments.map(p => `
-                    <tr>
-                      <td><strong>${esc(p.memberName || '')}</strong></td>
-                      <td><strong>${fmtMoney(p.amount)}</strong></td>
-                      <td>${dateText(p.date)}</td>
-                      <td>${esc(p.mode || 'Cash')}</td>
-                      <td>${esc(p.note || '—')}</td>
-                      <td>
-                        <button class="icon-btn danger-btn" data-delete-payment="${p.id}">
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="6"><div class="empty-state">No payments recorded yet.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Payments'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Amount</th>
+              <th>Date</th>
+              <th>Mode</th>
+              <th>Note</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.slice().reverse().map(x=>`
+                <tr>
+                  <td>${esc(x.memberName)}</td>
+                  <td><strong>${money(x.amount)}</strong></td>
+                  <td>${dateText(x.date)}</td>
+                  <td>${esc(x.mode||'')}</td>
+                  <td>${esc(x.note||'')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-delete-payment="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="6">${empty('No payments yet.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Payments');
 }
 
-function paymentModal(members = []) {
+function paymentModal(members) {
   return modal(
     'Record Payment',
     `
-      <div class="formgrid">
-        ${selectField(
-          'Member',
-          'memberId',
-          members.map(x => ({
-            value: x.id,
-            label: x.name
-          })),
-          '',
-          true
-        )}
-
-        ${field('Amount', 'amount', '', 'number', true)}
-        ${field('Date', 'date', dateISO(), 'date', true)}
-
-        ${selectField(
-          'Payment Mode',
-          'mode',
-          ['Cash', 'UPI', 'Bank Transfer', 'Card', 'Other'],
-          'Cash'
-        )}
-
-        ${field('Note', 'note', '', 'text')}
-      </div>
+      ${selectField(
+        'Member',
+        'memberId',
+        members.map(x=>({value:x.id,label:x.name}))
+      )}
+      ${field('Amount','amount','','number',true)}
+      ${field('Date','date',today(),'date',true)}
+      ${selectField(
+        'Payment Mode',
+        'mode',
+        ['Cash','UPI','Bank Transfer','Card','Other'],
+        'Cash'
+      )}
+      ${field('Note','note')}
     `,
     'paymentModal'
   );
 }
 
+/* =========================
+   EXPENSES
+========================= */
+
 async function expensesPage() {
-  const expenses = await rows('expenses');
+  const data=await rows('expenses');
 
-  expenses.sort((a, b) =>
-    String(b.date || '').localeCompare(String(a.date || ''))
-  );
-
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Expenses',
-      'Track gym operating expenses.',
+      'Track your gym operating expenses.',
       '+ Add Expense',
-      'addExpenseBtn',
-      `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Expense</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Date</th>
-                <th>Note</th>
-                <th></th>
-              </tr>
-            </thead>
+      'expenseBtn'
+    )}
 
-            <tbody>
-              ${
-                expenses.length
-                  ? expenses.map(e => `
-                    <tr>
-                      <td><strong>${esc(e.title || '')}</strong></td>
-                      <td>${esc(e.category || '')}</td>
-                      <td><strong>${fmtMoney(e.amount)}</strong></td>
-                      <td>${dateText(e.date)}</td>
-                      <td>${esc(e.note || '—')}</td>
-                      <td>
-                        <button class="icon-btn danger-btn" data-delete-expense="${e.id}">
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="6"><div class="empty-state">No expenses recorded yet.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Expenses'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Category</th>
+              <th>Amount</th>
+              <th>Date</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.slice().reverse().map(x=>`
+                <tr>
+                  <td>${esc(x.title)}</td>
+                  <td>${esc(x.category||'')}</td>
+                  <td><strong>${money(x.amount)}</strong></td>
+                  <td>${dateText(x.date)}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-delete-expense="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="5">${empty('No expenses yet.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Expenses');
 }
 
-function expenseModal(expense = {}) {
+function expenseModal() {
   return modal(
-    expense.id ? 'Edit Expense' : 'Add Expense',
+    'Add Expense',
     `
-      <div class="formgrid">
-        ${field('Expense Name', 'title', expense.title || '', 'text', true)}
-
-        ${selectField(
-          'Category',
-          'category',
-          ['Rent', 'Electricity', 'Equipment', 'Salary', 'Maintenance', 'Marketing', 'Other'],
-          expense.category || 'Other'
-        )}
-
-        ${field('Amount', 'amount', expense.amount || '', 'number', true)}
-        ${field('Date', 'date', expense.date || dateISO(), 'date', true)}
-        ${field('Note', 'note', expense.note || '', 'text')}
-      </div>
+      ${field('Title','title','', 'text',true)}
+      ${field('Category','category','', 'text',true)}
+      ${field('Amount','amount','', 'number',true)}
+      ${field('Date','date',today(),'date',true)}
+      ${field('Note','note')}
     `,
     'expenseModal'
   );
 }
 
+/* =========================
+   ENQUIRIES
+========================= */
+
 async function enquiriesPage() {
-  const enquiries = await rows('enquiries');
+  const data=await rows('enquiries');
 
-  enquiries.sort((a, b) =>
-    String(b.date || '').localeCompare(String(a.date || ''))
-  );
-
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Enquiries',
-      'Track prospective members and follow-ups.',
+      'Manage potential members and follow-ups.',
       '+ New Enquiry',
-      'addEnquiryBtn',
-      `
-        ${searchBox('Search enquiries...')}
+      'enquiryBtn'
+    )}
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Source</th>
-                <th>Date</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                enquiries.length
-                  ? enquiries.map(e => `
-                    <tr data-searchable>
-                      <td><strong>${esc(e.name || '')}</strong></td>
-                      <td>${esc(e.phone || '—')}</td>
-                      <td>${esc(e.source || 'Direct')}</td>
-                      <td>${dateText(e.date)}</td>
-                      <td>${statusBadge(e.status || 'New')}</td>
-                      <td>
-                        <div class="row-actions">
-                          <button class="icon-btn" data-edit-enquiry="${e.id}">Edit</button>
-                          <button class="icon-btn danger-btn" data-delete-enquiry="${e.id}">Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="6"><div class="empty-state">No enquiries yet.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Enquiries'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>Source</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.slice().reverse().map(x=>`
+                <tr>
+                  <td><strong>${esc(x.name)}</strong></td>
+                  <td>${esc(x.phone||'')}</td>
+                  <td>${esc(x.source||'')}</td>
+                  <td>${dateText(x.date)}</td>
+                  <td>${esc(x.status||'New')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-edit-enquiry="${x.id}">
+                      Edit
+                    </button>
+                    <button class="icon-btn"
+                      data-delete-enquiry="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="6">${empty('No enquiries yet.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Enquiries');
 }
 
-function enquiryModal(enquiry = {}) {
+function enquiryModal(item={}) {
   return modal(
-    enquiry.id ? 'Edit Enquiry' : 'New Enquiry',
+    item.id?'Edit Enquiry':'New Enquiry',
     `
-      <div class="formgrid">
-        ${field('Name', 'name', enquiry.name || '', 'text', true)}
-        ${field('Phone', 'phone', enquiry.phone || '', 'tel', true)}
-
-        ${selectField(
-          'Source',
-          'source',
-          ['Walk-in', 'Instagram', 'WhatsApp', 'Referral', 'Google', 'Other'],
-          enquiry.source || 'Walk-in'
-        )}
-
-        ${field('Date', 'date', enquiry.date || dateISO(), 'date', true)}
-
-        ${selectField(
-          'Status',
-          'status',
-          ['New', 'Follow-up', 'Converted', 'Lost'],
-          enquiry.status || 'New'
-        )}
-
-        ${field('Notes', 'notes', enquiry.notes || '', 'text')}
-      </div>
+      ${field('Name','name',item.name||'','text',true)}
+      ${field('Phone','phone',item.phone||'','tel',true)}
+      ${field('Source','source',item.source||'Instagram')}
+      ${field('Date','date',item.date||today(),'date')}
+      ${selectField(
+        'Status',
+        'status',
+        ['New','Follow-up','Converted','Lost'],
+        item.status||'New'
+      )}
+      ${field('Notes','notes',item.notes||'')}
     `,
     'enquiryModal'
   );
 }
 
+/* =========================
+   STAFF
+========================= */
+
 async function staffPage() {
-  const staff = await rows('staff');
+  const data=await rows('staff');
 
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Staff',
-      'Manage gym team members and permissions.',
+      'Manage your gym team.',
       '+ Add Staff',
-      'addStaffBtn',
-      `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Permissions</th>
-                <th></th>
-              </tr>
-            </thead>
+      'staffBtn'
+    )}
 
-            <tbody>
-              ${
-                staff.length
-                  ? staff.map(s => `
-                    <tr>
-                      <td><strong>${esc(s.name || '')}</strong></td>
-                      <td>${esc(s.phone || '—')}</td>
-                      <td>${esc(s.role || 'Staff')}</td>
-                      <td>${statusBadge(s.status || 'active')}</td>
-                      <td>${Object.entries(s.permissions || {}).filter(([,v]) => v).map(([k]) => esc(k)).join(', ') || 'None'}</td>
-                      <td>
-                        <div class="row-actions">
-                          <button class="icon-btn" data-edit-staff="${s.id}">Edit</button>
-                          <button class="icon-btn danger-btn" data-delete-staff="${s.id}">Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="6"><div class="empty-state">No staff added yet.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Staff'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              data.length
+              ? data.map(x=>`
+                <tr>
+                  <td><strong>${esc(x.name)}</strong></td>
+                  <td>${esc(x.phone||'')}</td>
+                  <td>${esc(x.role||'Staff')}</td>
+                  <td>${esc(x.status||'active')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-edit-staff="${x.id}">
+                      Edit
+                    </button>
+                    <button class="icon-btn"
+                      data-delete-staff="${x.id}">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="5">${empty('No staff added.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Staff');
 }
 
-function staffModal(staff = {}) {
-  const permissions = staff.permissions || {};
-
+function staffModal(item={}) {
   return modal(
-    staff.id ? 'Edit Staff' : 'Add Staff',
+    item.id?'Edit Staff':'Add Staff',
     `
-      <div class="formgrid">
-        ${field('Name', 'name', staff.name || '', 'text', true)}
-        ${field('Phone', 'phone', staff.phone || '', 'tel')}
+      ${field('Name','name',item.name||'','text',true)}
+      ${field('Phone','phone',item.phone||'','tel')}
+      ${field('Role','role',item.role||'Trainer')}
+      ${selectField(
+        'Status',
+        'status',
+        ['active','inactive'],
+        item.status||'active'
+      )}
 
-        ${selectField(
-          'Role',
-          'role',
-          ['Manager', 'Trainer', 'Reception', 'Staff'],
-          staff.role || 'Staff'
-        )}
+      <div style="grid-column:1/-1">
+        <p style="margin:0 0 10px;font-weight:600">
+          Permissions
+        </p>
 
-        ${selectField(
-          'Status',
-          'status',
-          ['active', 'inactive'],
-          staff.status || 'active'
-        )}
-      </div>
-
-      <div class="permission-box">
-        <h4>Permissions</h4>
-
-        <div class="check-grid">
-          ${['members', 'attendance', 'memberships', 'payments', 'expenses', 'enquiries'].map(p => `
-            <label>
-              <input type="checkbox" name="permission_${p}" ${permissions[p] ? 'checked' : ''}>
-              ${esc(p.charAt(0).toUpperCase() + p.slice(1))}
-            </label>
-          `).join('')}
-        </div>
+        ${[
+          'members',
+          'attendance',
+          'memberships',
+          'payments',
+          'expenses',
+          'enquiries'
+        ].map(x=>`
+          <label style="display:block;margin:8px 0">
+            <input type="checkbox"
+              name="permission_${x}"
+              ${item.permissions?.[x]?'checked':''}>
+            ${esc(x)}
+          </label>
+        `).join('')}
       </div>
     `,
     'staffModal'
   );
 }
 
+/* =========================
+   REPORTS
+========================= */
+
 async function reportsPage() {
-  const [payments, expenses, memberships, members] = await Promise.all([
+  const [p,e,m,ms]=await Promise.all([
     rows('payments'),
     rows('expenses'),
-    rows('memberships'),
-    rows('members')
+    rows('members'),
+    rows('memberships')
   ]);
 
-  const month = dateISO().slice(0, 7);
+  const month=today().slice(0,7);
 
-  const revenue = payments
-    .filter(x => String(x.date || '').startsWith(month))
-    .reduce((s, x) => s + Number(x.amount || 0), 0);
+  const revenue=p
+    .filter(x=>String(x.date||'').startsWith(month))
+    .reduce((s,x)=>s+Number(x.amount||0),0);
 
-  const expenseTotal = expenses
-    .filter(x => String(x.date || '').startsWith(month))
-    .reduce((s, x) => s + Number(x.amount || 0), 0);
+  const expense=e
+    .filter(x=>String(x.date||'').startsWith(month))
+    .reduce((s,x)=>s+Number(x.amount||0),0);
 
-  const pending = memberships.reduce(
-    (s, x) => s + Number(x.pendingAmount || 0),
-    0
+  const pending=ms.reduce(
+    (s,x)=>s+Number(x.pendingAmount||0),0
   );
 
   return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Reports</h2>
-        <p>Monthly performance summary.</p>
+    ${pageHead(
+      'Reports',
+      'Monthly business overview.'
+    )}
+
+    <section class="fd-stats">
+      <div class="metric">
+        <div class="metric-label">Revenue</div>
+        <div class="metric-value">${money(revenue)}</div>
+        <div class="metric-sub">Current month</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Expenses</div>
+        <div class="metric-value">${money(expense)}</div>
+        <div class="metric-sub">Current month</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Net</div>
+        <div class="metric-value">${money(revenue-expense)}</div>
+        <div class="metric-sub">Revenue minus expenses</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Pending Fees</div>
+        <div class="metric-value">${money(pending)}</div>
+        <div class="metric-sub">Outstanding</div>
       </div>
     </section>
-
-    <div class="report-grid">
-      ${metric('Members', members.length)}
-      ${metric('Revenue', fmtMoney(revenue), month)}
-      ${metric('Expenses', fmtMoney(expenseTotal), month)}
-      ${metric('Net', fmtMoney(revenue - expenseTotal), month)}
-      ${metric('Pending Fees', fmtMoney(pending))}
-      ${metric('Memberships', memberships.length)}
-    </div>
 
     <section class="fd-panel">
       <div class="panel-head">
         <div>
-          <h3>Monthly Summary</h3>
-          <p>${esc(month)}</p>
+          <h3>Business Snapshot</h3>
+          <p>Current gym data</p>
         </div>
       </div>
 
       <div class="summary-list">
-        <div><span>Total members</span><strong>${members.length}</strong></div>
-        <div><span>Total memberships</span><strong>${memberships.length}</strong></div>
-        <div><span>Revenue</span><strong>${fmtMoney(revenue)}</strong></div>
-        <div><span>Expenses</span><strong>${fmtMoney(expenseTotal)}</strong></div>
-        <div><span>Net</span><strong>${fmtMoney(revenue - expenseTotal)}</strong></div>
-        <div><span>Pending fees</span><strong>${fmtMoney(pending)}</strong></div>
+        <div><span>Total Members</span><strong>${m.length}</strong></div>
+        <div><span>Total Memberships</span><strong>${ms.length}</strong></div>
+        <div><span>Total Payments</span><strong>${p.length}</strong></div>
+        <div><span>Total Expenses</span><strong>${e.length}</strong></div>
       </div>
     </section>
-  `, 'Reports');
+  `,'Reports');
 }
+
+/* =========================
+   SETTINGS
+========================= */
 
 async function settingsPage() {
   return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Settings</h2>
-        <p>Manage your gym profile and FITDESK workspace.</p>
-      </div>
-    </section>
+    ${pageHead(
+      'Settings',
+      'Manage your gym profile.'
+    )}
 
-    <div class="settings-grid">
-      <section class="fd-panel">
-        <div class="panel-head">
-          <div>
-            <h3>Gym Profile</h3>
-            <p>These details appear across your dashboard.</p>
-          </div>
-        </div>
+    <section class="fd-panel">
+      <form id="settingsForm" class="formgrid">
+        ${field('Gym Name','name',gym?.name||'','text',true)}
+        ${field('Phone','phone',gym?.phone||'','tel')}
+        ${field('Email','email',gym?.email||'','email')}
+        ${field('Address','address',gym?.address||'')}
 
-        <form id="gymSettingsForm">
-          <div class="formgrid">
-            ${field('Gym Name', 'name', gym?.name || 'My Gym', 'text', true)}
-            ${field('Phone', 'phone', gym?.phone || '', 'tel')}
-            ${field('Email', 'email', gym?.email || '', 'email')}
-            ${field('Address', 'address', gym?.address || '', 'text')}
-          </div>
-
-          <button class="primary-btn" type="submit">
+        <div style="grid-column:1/-1">
+          <button class="primary-btn">
             Save Changes
           </button>
-        </form>
-      </section>
-
-      <section class="fd-panel">
-        <div class="panel-head">
-          <div>
-            <h3>Workspace</h3>
-            <p>FITDESK account information.</p>
-          </div>
         </div>
-
-        <div class="summary-list">
-          <div>
-            <span>Account</span>
-            <strong>${esc(user?.email || '—')}</strong>
-          </div>
-
-          <div>
-            <span>Plan status</span>
-            <strong>${statusBadge(gym?.subscriptionStatus || gym?.status || 'demo')}</strong>
-          </div>
-
-          <div>
-            <span>Gym ID</span>
-            <strong>${esc(gymId || '—')}</strong>
-          </div>
-        </div>
-
-        <div class="notice-box">
-          <strong>Custom Branding</strong>
-          <p>
-            FITDESK branding is included by default. Custom gym logo,
-            name and branding can be offered as a paid add-on later.
-          </p>
-        </div>
-      </section>
-    </div>
-  `, 'Settings');
-}
-
-async function adminOverview() {
-  const gymSnap = await getDocs(collection(db, 'gyms'));
-  const gyms = gymSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-  const active = gyms.filter(x => x.subscriptionStatus === 'active').length;
-  const demo = gyms.filter(x => x.status === 'demo').length;
-
-  return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Platform Overview</h2>
-        <p>FITDESK administration dashboard.</p>
-      </div>
+      </form>
     </section>
-
-    <div class="report-grid">
-      ${metric('Total Gyms', gyms.length)}
-      ${metric('Active', active)}
-      ${metric('Demo', demo)}
-      ${metric('Expired', gyms.filter(x => x.subscriptionStatus === 'expired').length)}
-    </div>
 
     <section class="fd-panel">
       <div class="panel-head">
         <div>
-          <h3>Latest Gyms</h3>
-          <p>Recently created workspaces.</p>
+          <h3>Account</h3>
+          <p>${esc(user?.email||'')}</p>
         </div>
       </div>
 
+      <button class="secondary-btn" id="settingsLogout">
+        Sign out
+      </button>
+    </section>
+  `,'Settings');
+}
+
+/* =========================
+   ADMIN
+========================= */
+
+async function adminOverview() {
+  const gs=await getDocs(collection(db,'gyms'));
+  const gyms=gs.docs.map(x=>({id:x.id,...x.data()}));
+
+  const active=gyms.filter(x=>
+    x.subscriptionStatus==='active'
+  ).length;
+
+  const demo=gyms.filter(x=>
+    x.subscriptionStatus==='demo'
+  ).length;
+
+  const expired=gyms.filter(x=>
+    x.subscriptionStatus==='expired'
+  ).length;
+
+  return shell(`
+    <section class="fd-hero">
+      <div>
+        <span class="eyebrow">SUPER ADMIN</span>
+        <h2>FITDESK Control Center</h2>
+        <p>Manage gyms, subscriptions and the FITDESK platform.</p>
+      </div>
+    </section>
+
+    <section class="fd-stats">
+      <div class="metric">
+        <div class="metric-label">Total Gyms</div>
+        <div class="metric-value">${gyms.length}</div>
+        <div class="metric-sub">Registered</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Active</div>
+        <div class="metric-value">${active}</div>
+        <div class="metric-sub">Subscriptions</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Demo</div>
+        <div class="metric-value">${demo}</div>
+        <div class="metric-sub">Trial gyms</div>
+      </div>
+
+      <div class="metric">
+        <div class="metric-label">Expired</div>
+        <div class="metric-value">${expired}</div>
+        <div class="metric-sub">Need activation</div>
+      </div>
+    </section>
+
+    <section class="fd-panel">
+      <div class="panel-head">
+        <div>
+          <h3>Admin Access</h3>
+          <p>${esc(user?.email||'')}</p>
+        </div>
+      </div>
+
+      <div class="summary-list">
+        <div>
+          <span>Role</span>
+          <strong>Super Admin</strong>
+        </div>
+        <div>
+          <span>Authentication</span>
+          <strong>Google + Admin PIN</strong>
+        </div>
+      </div>
+    </section>
+  `,'Overview');
+}
+
+async function adminGyms() {
+  const s=await getDocs(collection(db,'gyms'));
+  const gyms=s.docs.map(x=>({id:x.id,...x.data()}));
+
+  return shell(`
+    ${pageHead(
+      'Gyms',
+      'All FITDESK customer gyms.'
+    )}
+
+    <div class="fd-panel">
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Gym</th>
               <th>Owner</th>
+              <th>Phone</th>
               <th>Status</th>
-              <th>Subscription</th>
+              <th></th>
             </tr>
           </thead>
 
           <tbody>
             ${
               gyms.length
-                ? gyms.slice(-10).reverse().map(g => `
-                  <tr>
-                    <td><strong>${esc(g.name || 'Unnamed Gym')}</strong></td>
-                    <td>${esc(g.ownerEmail || '—')}</td>
-                    <td>${statusBadge(g.status || 'active')}</td>
-                    <td>${statusBadge(g.subscriptionStatus || 'demo')}</td>
-                  </tr>
-                `).join('')
-                : `<tr><td colspan="4"><div class="empty-state">No gyms found.</div></td></tr>`
+              ? gyms.map(x=>`
+                <tr>
+                  <td><strong>${esc(x.name||'—')}</strong></td>
+                  <td>${esc(x.ownerEmail||'—')}</td>
+                  <td>${esc(x.phone||'—')}</td>
+                  <td>${esc(x.subscriptionStatus||x.status||'—')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-admin-gym="${x.id}">
+                      Manage
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="5">${empty('No gyms yet.')}</td></tr>`
             }
           </tbody>
         </table>
       </div>
-    </section>
-  `, 'Overview');
-}
-
-async function adminGyms() {
-  const snap = await getDocs(collection(db, 'gyms'));
-  const gyms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-  return shell(
-    tablePage(
-      'Gyms',
-      'All FITDESK customer workspaces.',
-      '',
-      '',
-      `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Gym</th>
-                <th>Owner</th>
-                <th>Status</th>
-                <th>Subscription</th>
-                <th>Created</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                gyms.length
-                  ? gyms.map(g => `
-                    <tr>
-                      <td><strong>${esc(g.name || 'Unnamed')}</strong></td>
-                      <td>${esc(g.ownerEmail || '—')}</td>
-                      <td>${statusBadge(g.status || 'active')}</td>
-                      <td>${statusBadge(g.subscriptionStatus || 'demo')}</td>
-                      <td>${dateText(g.createdAt)}</td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="5"><div class="empty-state">No gyms found.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Gyms'
-  );
+    </div>
+  `,'Gyms');
 }
 
 async function adminSubscriptions() {
-  const snap = await getDocs(collection(db, 'gyms'));
-  const gyms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const s=await getDocs(collection(db,'gyms'));
+  const gyms=s.docs.map(x=>({id:x.id,...x.data()}));
 
-  return shell(
-    tablePage(
+  return shell(`
+    ${pageHead(
       'Subscriptions',
-      'Manage customer subscription status.',
-      '',
-      '',
-      `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Gym</th>
-                <th>Status</th>
-                <th>Subscription</th>
-                <th>Action</th>
-              </tr>
-            </thead>
+      'Manage FITDESK demo and active subscriptions.'
+    )}
 
-            <tbody>
-              ${
-                gyms.length
-                  ? gyms.map(g => `
-                    <tr>
-                      <td><strong>${esc(g.name || 'Unnamed')}</strong></td>
-                      <td>${statusBadge(g.status || 'active')}</td>
-                      <td>${statusBadge(g.subscriptionStatus || 'demo')}</td>
-                      <td>
-                        <button class="icon-btn" data-admin-gym="${g.id}">
-                          Manage
-                        </button>
-                      </td>
-                    </tr>
-                  `).join('')
-                  : `<tr><td colspan="4"><div class="empty-state">No subscriptions found.</div></td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `
-    ),
-    'Subscriptions'
-  );
+    <div class="fd-panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Gym</th>
+              <th>Plan</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+
+          <tbody>
+            ${
+              gyms.map(x=>`
+                <tr>
+                  <td><strong>${esc(x.name||'—')}</strong></td>
+                  <td>FITDESK</td>
+                  <td>${esc(x.subscriptionStatus||x.status||'demo')}</td>
+                  <td>
+                    <button class="icon-btn"
+                      data-admin-gym="${x.id}">
+                      Change
+                    </button>
+                  </td>
+                </tr>
+              `).join('')
+              || `<tr><td colspan="4">${empty('No subscriptions.')}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,'Subscriptions');
 }
 
 async function adminPayments() {
   return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Platform Payments</h2>
-        <p>FITDESK subscription payment records.</p>
-      </div>
-    </section>
+    ${pageHead(
+      'Platform Payments',
+      'FITDESK subscription payment management.'
+    )}
 
     <section class="fd-panel">
-      <div class="empty-state">
-        Razorpay/payment gateway integration will be connected here.
-        No fake payment data is shown.
-      </div>
+      ${empty(
+        'Razorpay/payment verification will be connected here. No fake payment records are shown.'
+      )}
     </section>
-  `, 'Platform Payments');
+  `,'Platform Payments');
 }
 
 async function adminLogs() {
-  const snap = await getDocs(collection(db, 'logs'));
-  const logs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  let logs=[];
+
+  try {
+    const s=await getDocs(collection(db,'logs'));
+    logs=s.docs.map(x=>({id:x.id,...x.data()}));
+  } catch {}
 
   return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Platform Logs</h2>
-        <p>System activity and administration records.</p>
-      </div>
-    </section>
+    ${pageHead(
+      'Platform Logs',
+      'FITDESK administration activity.'
+    )}
 
     <section class="fd-panel">
       <div class="table-wrap">
@@ -1710,31 +1692,29 @@ async function adminLogs() {
           <tbody>
             ${
               logs.length
-                ? logs.slice(-50).reverse().map(l => `
-                  <tr>
-                    <td><strong>${esc(l.action || '—')}</strong></td>
-                    <td>${esc(l.userEmail || l.userId || '—')}</td>
-                    <td>${esc(l.details || '—')}</td>
-                    <td>${dateText(l.createdAt)}</td>
-                  </tr>
-                `).join('')
-                : `<tr><td colspan="4"><div class="empty-state">No platform logs yet.</div></td></tr>`
+              ? logs.slice().reverse().slice(0,100).map(x=>`
+                <tr>
+                  <td>${esc(x.action||'—')}</td>
+                  <td>${esc(x.userEmail||x.userId||'—')}</td>
+                  <td>${esc(x.details||'—')}</td>
+                  <td>${dateText(x.createdAt)}</td>
+                </tr>
+              `).join('')
+              : `<tr><td colspan="4">${empty('No logs yet.')}</td></tr>`
             }
           </tbody>
         </table>
       </div>
     </section>
-  `, 'Logs');
+  `,'Logs');
 }
 
 async function adminSettings() {
   return shell(`
-    <section class="page-head">
-      <div>
-        <h2>Admin Settings</h2>
-        <p>FITDESK platform configuration.</p>
-      </div>
-    </section>
+    ${pageHead(
+      'Admin Settings',
+      'FITDESK platform configuration.'
+    )}
 
     <section class="fd-panel">
       <div class="summary-list">
@@ -1742,752 +1722,709 @@ async function adminSettings() {
           <span>Platform</span>
           <strong>FITDESK</strong>
         </div>
-
+        <div>
+          <span>Admin</span>
+          <strong>${esc(user?.email||'')}</strong>
+        </div>
         <div>
           <span>Authentication</span>
-          <strong>Google / Firebase</strong>
+          <strong>Firebase Google Auth</strong>
         </div>
-
         <div>
           <span>Payments</span>
           <strong>Gateway integration pending</strong>
         </div>
-
-        <div>
-          <span>Notifications</span>
-          <strong>Automation layer pending</strong>
-        </div>
       </div>
     </section>
-  `, 'Settings');
+  `,'Settings');
 }
 
-async function loadPage() {
-  if (!user) {
-    await loginScreen();
-    return;
-  }
+/* =========================
+   EVENT BINDING
+========================= */
 
-  try {
-    if (userDoc?.role === 'superAdmin') {
-      if (!current.startsWith('admin-')) {
-        current = 'admin-overview';
+function bindCommon() {
+  document.querySelectorAll('[data-nav]').forEach(x=>{
+    x.onclick=async()=>{
+      current=x.dataset.nav;
+      await load();
+    };
+  });
+
+  document.querySelectorAll('[data-close]').forEach(x=>{
+    x.onclick=()=>{
+      document.getElementById(x.dataset.close)?.remove();
+    };
+  });
+
+  document.getElementById('logoutBtn')?.addEventListener(
+    'click',
+    ()=>signOut(auth)
+  );
+}
+
+async function bindOwner() {
+
+  document.getElementById('addBtn')?.addEventListener(
+    'click',
+    ()=>{
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        memberModal()
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-edit-member]').forEach(x=>{
+    x.onclick=async()=>{
+      const s=await getDoc(
+        ref('members',x.dataset.editMember)
+      );
+
+      if(!s.exists()) return;
+
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        memberModal({
+          id:s.id,...s.data()
+        })
+      );
+
+      bindModal(s.id);
+    };
+  });
+
+  document.querySelectorAll('[data-delete-member]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this member?')) return;
+      await deleteDoc(
+        ref('members',x.dataset.deleteMember)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('attendanceBtn')?.addEventListener(
+    'click',
+    async()=>{
+      const members=await rows('members');
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        attendanceModal(members)
+      );
+      bindModal();
+    }
+  );
+
+  document.getElementById('membershipBtn')?.addEventListener(
+    'click',
+    async()=>{
+      const members=await rows('members');
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        membershipModal({},members)
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-edit-membership]').forEach(x=>{
+    x.onclick=async()=>{
+      const s=await getDoc(
+        ref('memberships',x.dataset.editMembership)
+      );
+
+      if(!s.exists()) return;
+
+      const members=await rows('members');
+
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        membershipModal({
+          id:s.id,...s.data()
+        },members)
+      );
+
+      bindModal(s.id);
+    };
+  });
+
+  document.querySelectorAll('[data-delete-membership]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this membership?')) return;
+      await deleteDoc(
+        ref('memberships',x.dataset.deleteMembership)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('paymentBtn')?.addEventListener(
+    'click',
+    async()=>{
+      const members=await rows('members');
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        paymentModal(members)
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-delete-payment]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this payment?')) return;
+      await deleteDoc(
+        ref('payments',x.dataset.deletePayment)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('expenseBtn')?.addEventListener(
+    'click',
+    ()=>{
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        expenseModal()
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-delete-expense]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this expense?')) return;
+      await deleteDoc(
+        ref('expenses',x.dataset.deleteExpense)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('enquiryBtn')?.addEventListener(
+    'click',
+    ()=>{
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        enquiryModal()
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-edit-enquiry]').forEach(x=>{
+    x.onclick=async()=>{
+      const s=await getDoc(
+        ref('enquiries',x.dataset.editEnquiry)
+      );
+
+      if(!s.exists()) return;
+
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        enquiryModal({
+          id:s.id,...s.data()
+        })
+      );
+
+      bindModal(s.id);
+    };
+  });
+
+  document.querySelectorAll('[data-delete-enquiry]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this enquiry?')) return;
+      await deleteDoc(
+        ref('enquiries',x.dataset.deleteEnquiry)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('staffBtn')?.addEventListener(
+    'click',
+    ()=>{
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        staffModal()
+      );
+      bindModal();
+    }
+  );
+
+  document.querySelectorAll('[data-edit-staff]').forEach(x=>{
+    x.onclick=async()=>{
+      const s=await getDoc(
+        ref('staff',x.dataset.editStaff)
+      );
+
+      if(!s.exists()) return;
+
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        staffModal({
+          id:s.id,...s.data()
+        })
+      );
+
+      bindModal(s.id);
+    };
+  });
+
+  document.querySelectorAll('[data-delete-staff]').forEach(x=>{
+    x.onclick=async()=>{
+      if(!confirm('Delete this staff member?')) return;
+      await deleteDoc(
+        ref('staff',x.dataset.deleteStaff)
+      );
+      await load();
+    };
+  });
+
+  document.getElementById('settingsForm')?.addEventListener(
+    'submit',
+    async e=>{
+      e.preventDefault();
+
+      const d=Object.fromEntries(
+        new FormData(e.target)
+      );
+
+      await updateDoc(
+        doc(db,'gyms',gymId),
+        {
+          name:d.name,
+          phone:d.phone,
+          email:d.email,
+          address:d.address,
+          updatedAt:serverTimestamp()
+        }
+      );
+
+      gym={...gym,...d};
+
+      alert('Gym profile saved.');
+      await load();
+    }
+  );
+
+  document.getElementById('settingsLogout')?.addEventListener(
+    'click',
+    ()=>signOut(auth)
+  );
+}
+
+function bindModal(editId=null) {
+
+  const form =
+    document.querySelector('.modalback:last-of-type form');
+
+  if(!form) return;
+
+  form.onsubmit=async e=>{
+    e.preventDefault();
+
+    const d=Object.fromEntries(
+      new FormData(form)
+    );
+
+    const id=form.closest('.modalback')?.id;
+
+    if(id==='memberModal') {
+
+      const data={
+        ...d,
+        updatedAt:serverTimestamp()
+      };
+
+      if(editId)
+        await updateDoc(ref('members',editId),data);
+      else
+        await addDoc(col('members'),{
+          ...data,
+          createdAt:serverTimestamp()
+        });
+
+    } else if(id==='attendanceModal') {
+
+      const members=await rows('members');
+      const m=members.find(x=>x.id===d.memberId);
+
+      await addDoc(col('attendance'),{
+        memberId:d.memberId,
+        memberName:m?.name||'',
+        date:d.date,
+        time:d.time,
+        status:d.status,
+        createdAt:serverTimestamp()
+      });
+
+    } else if(id==='membershipModal') {
+
+      const members=await rows('members');
+      const m=members.find(x=>x.id===d.memberId);
+
+      const amount=Number(d.amount||0);
+      const paid=Number(d.paidAmount||0);
+
+      const data={
+        memberId:d.memberId,
+        memberName:m?.name||'',
+        plan:d.plan,
+        startDate:d.startDate,
+        duration:Number(d.duration||1),
+        endDate:monthsFrom(
+          d.startDate,
+          Number(d.duration||1)
+        ),
+        amount,
+        paidAmount:paid,
+        pendingAmount:Math.max(0,amount-paid),
+        status:d.status||'active',
+        updatedAt:serverTimestamp()
+      };
+
+      if(editId)
+        await updateDoc(ref('memberships',editId),data);
+      else
+        await addDoc(col('memberships'),{
+          ...data,
+          createdAt:serverTimestamp()
+        });
+
+    } else if(id==='paymentModal') {
+
+      const members=await rows('members');
+      const m=members.find(x=>x.id===d.memberId);
+      const amount=Number(d.amount||0);
+
+      await addDoc(col('payments'),{
+        memberId:d.memberId,
+        memberName:m?.name||'',
+        amount,
+        date:d.date,
+        mode:d.mode,
+        note:d.note||'',
+        createdAt:serverTimestamp()
+      });
+
+      const memberships=await rows('memberships');
+
+      const active=memberships.find(x=>
+        x.memberId===d.memberId &&
+        x.status==='active'
+      );
+
+      if(active) {
+        const paid=
+          Number(active.paidAmount||0)+amount;
+
+        await updateDoc(
+          ref('memberships',active.id),
+          {
+            paidAmount:paid,
+            pendingAmount:Math.max(
+              0,
+              Number(active.amount||0)-paid
+            ),
+            updatedAt:serverTimestamp()
+          }
+        );
       }
 
-      await renderAdmin();
-      return;
+    } else if(id==='expenseModal') {
+
+      const data={
+        title:d.title,
+        category:d.category,
+        amount:Number(d.amount||0),
+        date:d.date,
+        note:d.note||'',
+        updatedAt:serverTimestamp()
+      };
+
+      if(editId)
+        await updateDoc(ref('expenses',editId),data);
+      else
+        await addDoc(col('expenses'),{
+          ...data,
+          createdAt:serverTimestamp()
+        });
+
+    } else if(id==='enquiryModal') {
+
+      const data={
+        name:d.name,
+        phone:d.phone,
+        source:d.source,
+        date:d.date,
+        status:d.status,
+        notes:d.notes||'',
+        updatedAt:serverTimestamp()
+      };
+
+      if(editId)
+        await updateDoc(ref('enquiries',editId),data);
+      else
+        await addDoc(col('enquiries'),{
+          ...data,
+          createdAt:serverTimestamp()
+        });
+
+    } else if(id==='staffModal') {
+
+      const permissions={};
+
+      [
+        'members',
+        'attendance',
+        'memberships',
+        'payments',
+        'expenses',
+        'enquiries'
+      ].forEach(x=>{
+        permissions[x]=!!form.querySelector(
+          `[name="permission_${x}"]`
+        )?.checked;
+      });
+
+      const data={
+        name:d.name,
+        phone:d.phone||'',
+        role:d.role||'Staff',
+        status:d.status||'active',
+        permissions,
+        updatedAt:serverTimestamp()
+      };
+
+      if(editId)
+        await updateDoc(ref('staff',editId),data);
+      else
+        await addDoc(col('staff'),{
+          ...data,
+          createdAt:serverTimestamp()
+        });
     }
 
-    if (!gymId || !gym) {
-      await ensureUserWorkspace();
-    }
-
-    await renderOwner();
-  } catch (err) {
-    console.error(err);
-
-    app.innerHTML = `
-      <div class="error-page">
-        <div>
-          <div class="error-icon">!</div>
-          <h2>Something went wrong</h2>
-          <p>${esc(err?.message || 'Unable to load FITDESK.')}</p>
-          <button class="primary-btn" id="retryBtn">Retry</button>
-        </div>
-      </div>
-    `;
-
-    document.getElementById('retryBtn')?.addEventListener('click', () => {
-      loadPage();
-    });
-  }
+    document.getElementById(id)?.remove();
+    await load();
+  };
 }
 
-async function renderOwner() {
-  const locked = subscriptionLocked();
+/* =========================
+   ADMIN EVENTS
+========================= */
 
-  if (
-    locked &&
-    !['dashboard', 'settings'].includes(current)
-  ) {
-    current = 'dashboard';
+function bindAdmin() {
+  document.querySelectorAll('[data-admin-gym]').forEach(x=>{
+    x.onclick=async()=>{
+      const id=x.dataset.adminGym;
+
+      const status=prompt(
+        'Enter status:\nactive / demo / expired',
+        'active'
+      );
+
+      if(!['active','demo','expired'].includes(status))
+        return alert('Invalid status.');
+
+      await updateDoc(
+        doc(db,'gyms',id),
+        {
+          subscriptionStatus:status,
+          status:status==='demo'?'demo':'active',
+          updatedAt:serverTimestamp()
+        }
+      );
+
+      await load();
+    };
+  });
+}
+
+/* =========================
+   RENDER
+========================= */
+
+async function renderOwner() {
+  if(demoExpired()) {
+    await subscriptionLock();
+    return;
   }
 
   let html;
 
-  switch (current) {
+  switch(current) {
     case 'members':
-      html = await membersPage();
-      break;
-
+      html=await membersPage();break;
     case 'attendance':
-      html = await attendancePage();
-      break;
-
+      html=await attendancePage();break;
     case 'memberships':
-      html = await membershipsPage();
-      break;
-
+      html=await membershipsPage();break;
     case 'payments':
-      html = await paymentsPage();
-      break;
-
+      html=await paymentsPage();break;
     case 'expenses':
-      html = await expensesPage();
-      break;
-
+      html=await expensesPage();break;
     case 'enquiries':
-      html = await enquiriesPage();
-      break;
-
+      html=await enquiriesPage();break;
     case 'staff':
-      html = await staffPage();
-      break;
-
+      html=await staffPage();break;
     case 'reports':
-      html = await reportsPage();
-      break;
-
+      html=await reportsPage();break;
     case 'settings':
-      html = await settingsPage();
-      break;
-
+      html=await settingsPage();break;
     default:
-      current = 'dashboard';
-      html = await dashboard();
-      break;
+      current='dashboard';
+      html=await dashboard();
   }
 
-  app.innerHTML = html;
-  bindGlobalEvents();
-  bindOwnerEvents();
+  app.innerHTML=html;
+  bindCommon();
+  await bindOwner();
 }
 
 async function renderAdmin() {
   let html;
 
-  switch (current) {
+  switch(current) {
     case 'admin-gyms':
-      html = await adminGyms();
-      break;
-
+      html=await adminGyms();break;
     case 'admin-subscriptions':
-      html = await adminSubscriptions();
-      break;
-
+      html=await adminSubscriptions();break;
     case 'admin-payments':
-      html = await adminPayments();
-      break;
-
+      html=await adminPayments();break;
     case 'admin-logs':
-      html = await adminLogs();
-      break;
-
+      html=await adminLogs();break;
     case 'admin-settings':
-      html = await adminSettings();
-      break;
-
+      html=await adminSettings();break;
     default:
-      current = 'admin-overview';
-      html = await adminOverview();
-      break;
+      current='admin-overview';
+      html=await adminOverview();
   }
 
-  app.innerHTML = html;
-  bindGlobalEvents();
-  bindAdminEvents();
+  app.innerHTML=html;
+  bindCommon();
+  bindAdmin();
 }
 
-function bindGlobalEvents() {
-  document.querySelectorAll('[data-nav]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      current = btn.dataset.nav;
-      await loadPage();
-    });
-  });
+/* =========================
+   MAIN LOADER
+========================= */
 
-  document.querySelectorAll('[data-close-modal]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.closeModal;
-      document.getElementById(id)?.remove();
-    });
-  });
+async function load() {
 
-  document.getElementById('logoutBtn')?.addEventListener('click', async () => {
-    await signOut(auth);
-  });
+  if(!user) {
+    await loginScreen();
+    return;
+  }
 
-  document.getElementById('topAvatar')?.addEventListener('click', () => {
-    current = userDoc?.role === 'superAdmin'
-      ? 'admin-settings'
-      : 'settings';
+  try {
 
-    loadPage();
-  });
+    if(!unlocked) {
 
-  attachSearch();
-}
-
-function bindOwnerEvents() {
-  document.getElementById('addMemberBtn')?.addEventListener('click', () => {
-    document.body.insertAdjacentHTML('beforeend', memberModal());
-    bindMemberModal();
-  });
-
-  document.querySelectorAll('[data-edit-member]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.editMember;
-      const snap = await getDoc(ref('members', id));
-
-      if (!snap.exists()) return;
-
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        memberModal({
-          id,
-          ...snap.data()
-        })
-      );
-
-      bindMemberModal(id);
-    });
-  });
-
-  document.querySelectorAll('[data-delete-member]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this member?')) return;
-
-      await deleteDoc(ref('members', btn.dataset.deleteMember));
-      await addLog('Member deleted', btn.dataset.deleteMember);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('addAttendanceBtn')?.addEventListener('click', async () => {
-    const members = await rows('members');
-
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      attendanceModal(members)
-    );
-
-    bindAttendanceModal(members);
-  });
-
-  document.getElementById('addMembershipBtn')?.addEventListener('click', async () => {
-    const members = await rows('members');
-
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      membershipModal({}, members)
-    );
-
-    bindMembershipModal();
-  });
-
-  document.querySelectorAll('[data-edit-membership]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.editMembership;
-      const snap = await getDoc(ref('memberships', id));
-
-      if (!snap.exists()) return;
-
-      const members = await rows('members');
-
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        membershipModal(
-          {
-            id,
-            ...snap.data()
-          },
-          members
-        )
-      );
-
-      bindMembershipModal(id);
-    });
-  });
-
-  document.querySelectorAll('[data-delete-membership]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this membership?')) return;
-
-      await deleteDoc(ref('memberships', btn.dataset.deleteMembership));
-      await addLog('Membership deleted', btn.dataset.deleteMembership);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('addPaymentBtn')?.addEventListener('click', async () => {
-    const members = await rows('members');
-
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      paymentModal(members)
-    );
-
-    bindPaymentModal();
-  });
-
-  document.querySelectorAll('[data-delete-payment]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this payment?')) return;
-
-      await deleteDoc(ref('payments', btn.dataset.deletePayment));
-      await addLog('Payment deleted', btn.dataset.deletePayment);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('addExpenseBtn')?.addEventListener('click', () => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      expenseModal()
-    );
-
-    bindExpenseModal();
-  });
-
-  document.querySelectorAll('[data-delete-expense]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this expense?')) return;
-
-      await deleteDoc(ref('expenses', btn.dataset.deleteExpense));
-      await addLog('Expense deleted', btn.dataset.deleteExpense);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('addEnquiryBtn')?.addEventListener('click', () => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      enquiryModal()
-    );
-
-    bindEnquiryModal();
-  });
-
-  document.querySelectorAll('[data-edit-enquiry]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.editEnquiry;
-      const snap = await getDoc(ref('enquiries', id));
-
-      if (!snap.exists()) return;
-
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        enquiryModal({
-          id,
-          ...snap.data()
-        })
-      );
-
-      bindEnquiryModal(id);
-    });
-  });
-
-  document.querySelectorAll('[data-delete-enquiry]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this enquiry?')) return;
-
-      await deleteDoc(ref('enquiries', btn.dataset.deleteEnquiry));
-      await addLog('Enquiry deleted', btn.dataset.deleteEnquiry);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('addStaffBtn')?.addEventListener('click', () => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      staffModal()
-    );
-
-    bindStaffModal();
-  });
-
-  document.querySelectorAll('[data-edit-staff]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.editStaff;
-      const snap = await getDoc(ref('staff', id));
-
-      if (!snap.exists()) return;
-
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        staffModal({
-          id,
-          ...snap.data()
-        })
-      );
-
-      bindStaffModal(id);
-    });
-  });
-
-  document.querySelectorAll('[data-delete-staff]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Delete this staff member?')) return;
-
-      await deleteDoc(ref('staff', btn.dataset.deleteStaff));
-      await addLog('Staff deleted', btn.dataset.deleteStaff);
-      await loadPage();
-    });
-  });
-
-  document.getElementById('gymSettingsForm')?.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(e.target));
-
-    await updateDoc(doc(db, 'gyms', gymId), {
-      name: data.name,
-      phone: data.phone,
-      email: data.email,
-      address: data.address,
-      updatedAt: serverTimestamp()
-    });
-
-    gym = {
-      ...gym,
-      ...data
-    };
-
-    await addLog('Gym settings updated');
-
-    alert('Gym profile saved.');
-    await loadPage();
-  });
-}
-
-function bindMemberModal(id = null) {
-  const form = document.getElementById('memberModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-
-    if (id) {
-      await updateDoc(ref('members', id), {
-        ...data,
-        updatedAt: serverTimestamp()
-      });
-
-      await addLog('Member updated', data.name);
-    } else {
-      await addDoc(col('members'), {
-        ...data,
-        createdAt: serverTimestamp()
-      });
-
-      await addLog('Member added', data.name);
-    }
-
-    document.getElementById('memberModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindAttendanceModal(members) {
-  const form = document.getElementById('attendanceModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-    const member = members.find(x => x.id === data.memberId);
-
-    await addDoc(col('attendance'), {
-      memberId: data.memberId,
-      memberName: member?.name || '',
-      date: data.date,
-      time: data.time,
-      status: data.status,
-      createdAt: serverTimestamp()
-    });
-
-    await addLog('Attendance marked', member?.name || '');
-
-    document.getElementById('attendanceModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindMembershipModal(id = null) {
-  const form = document.getElementById('membershipModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-
-    const members = await rows('members');
-    const member = members.find(x => x.id === data.memberId);
-
-    const duration = Number(data.duration || 1);
-    const amount = Number(data.amount || 0);
-    const paidAmount = Number(data.paidAmount || 0);
-
-    const payload = {
-      memberId: data.memberId,
-      memberName: member?.name || '',
-      plan: data.plan,
-      startDate: data.startDate,
-      duration,
-      endDate: addMonthsSafe(data.startDate, duration),
-      amount,
-      paidAmount,
-      pendingAmount: Math.max(0, amount - paidAmount),
-      status: data.status || 'active',
-      updatedAt: serverTimestamp()
-    };
-
-    if (id) {
-      await updateDoc(ref('memberships', id), payload);
-      await addLog('Membership updated', member?.name || '');
-    } else {
-      await addDoc(col('memberships'), {
-        ...payload,
-        createdAt: serverTimestamp()
-      });
-
-      await addLog('Membership added', member?.name || '');
-    }
-
-    document.getElementById('membershipModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindPaymentModal() {
-  const form = document.getElementById('paymentModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-    const members = await rows('members');
-    const member = members.find(x => x.id === data.memberId);
-
-    await addDoc(col('payments'), {
-      memberId: data.memberId,
-      memberName: member?.name || '',
-      amount: Number(data.amount || 0),
-      date: data.date,
-      mode: data.mode,
-      note: data.note || '',
-      createdAt: serverTimestamp()
-    });
-
-    const memberships = await rows('memberships');
-    const activeMembership = memberships
-      .filter(x => x.memberId === data.memberId && x.status === 'active')
-      .sort((a, b) => daysUntil(a.endDate) - daysUntil(b.endDate))[0];
-
-    if (activeMembership) {
-      const newPaid = Number(activeMembership.paidAmount || 0) + Number(data.amount || 0);
-      const amount = Number(activeMembership.amount || 0);
-
-      await updateDoc(
-        ref('memberships', activeMembership.id),
-        {
-          paidAmount: newPaid,
-          pendingAmount: Math.max(0, amount - newPaid),
-          updatedAt: serverTimestamp()
-        }
-      );
-    }
-
-    await addLog('Payment added', member?.name || '');
-
-    document.getElementById('paymentModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindExpenseModal(id = null) {
-  const form = document.getElementById('expenseModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-
-    const payload = {
-      title: data.title,
-      category: data.category,
-      amount: Number(data.amount || 0),
-      date: data.date,
-      note: data.note || '',
-      updatedAt: serverTimestamp()
-    };
-
-    if (id) {
-      await updateDoc(ref('expenses', id), payload);
-      await addLog('Expense updated', data.title);
-    } else {
-      await addDoc(col('expenses'), {
-        ...payload,
-        createdAt: serverTimestamp()
-      });
-
-      await addLog('Expense added', data.title);
-    }
-
-    document.getElementById('expenseModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindEnquiryModal(id = null) {
-  const form = document.getElementById('enquiryModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-
-    const payload = {
-      name: data.name,
-      phone: data.phone,
-      source: data.source,
-      date: data.date,
-      status: data.status,
-      notes: data.notes || '',
-      updatedAt: serverTimestamp()
-    };
-
-    if (id) {
-      await updateDoc(ref('enquiries', id), payload);
-      await addLog('Enquiry updated', data.name);
-    } else {
-      await addDoc(col('enquiries'), {
-        ...payload,
-        createdAt: serverTimestamp()
-      });
-
-      await addLog('Enquiry added', data.name);
-    }
-
-    document.getElementById('enquiryModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindStaffModal(id = null) {
-  const form = document.getElementById('staffModalForm');
-
-  if (!form) return;
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-
-    const data = Object.fromEntries(new FormData(form));
-
-    const permissions = {};
-
-    [
-      'members',
-      'attendance',
-      'memberships',
-      'payments',
-      'expenses',
-      'enquiries'
-    ].forEach(p => {
-      permissions[p] = form.querySelector(
-        `[name="permission_${p}"]`
-      )?.checked || false;
-    });
-
-    const payload = {
-      name: data.name,
-      phone: data.phone || '',
-      role: data.role,
-      status: data.status,
-      permissions,
-      updatedAt: serverTimestamp()
-    };
-
-    if (id) {
-      await updateDoc(ref('staff', id), payload);
-      await addLog('Staff updated', data.name);
-    } else {
-      await addDoc(col('staff'), {
-        ...payload,
-        createdAt: serverTimestamp()
-      });
-
-      await addLog('Staff added', data.name);
-    }
-
-    document.getElementById('staffModal')?.remove();
-    await loadPage();
-  });
-}
-
-function bindAdminEvents() {
-  document.querySelectorAll('[data-admin-gym]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.adminGym;
-
-      const action = prompt(
-        'Enter subscription status:\nactive / demo / expired',
-        'active'
-      );
-
-      if (!action) return;
-
-      const allowed = ['active', 'demo', 'expired'];
-
-      if (!allowed.includes(action)) {
-        alert('Invalid status.');
+      if(userDoc?.role==='superAdmin') {
+        await pinLogin(true);
         return;
       }
 
-      await updateDoc(doc(db, 'gyms', id), {
-        subscriptionStatus: action,
-        status: action === 'demo' ? 'demo' : 'active',
-        updatedAt: serverTimestamp()
-      });
+      if(!userDoc?.pinHash) {
+        await pinSetup();
+        return;
+      }
 
-      await loadPage();
-    });
-  });
+      await pinLogin(false);
+      return;
+    }
+
+    if(userDoc?.role==='superAdmin') {
+      if(!current.startsWith('admin-'))
+        current='admin-overview';
+
+      await renderAdmin();
+      return;
+    }
+
+    if(!gymId || !gym) {
+      await workspace();
+    }
+
+    if(!gymId || !gym) {
+      await gymSetup();
+      return;
+    }
+
+    await renderOwner();
+
+  } catch(err) {
+
+    console.error(err);
+
+    app.innerHTML=`
+      <div class="error-page">
+        <div>
+          <div class="error-icon">!</div>
+          <h2>Something went wrong</h2>
+          <p>${esc(err?.message||'Unable to load FITDESK.')}</p>
+          <button class="primary-btn" id="retry">
+            Retry
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('retry').onclick=load;
+  }
 }
 
-onAuthStateChanged(auth, async currentUser => {
-  user = currentUser;
+/* =========================
+   FIREBASE AUTH
+========================= */
 
-  if (!user) {
-    userDoc = null;
-    gymId = null;
-    gym = null;
-    current = 'dashboard';
+onAuthStateChanged(auth,async currentUser=>{
+
+  user=currentUser;
+  unlocked=false;
+
+  if(!user) {
+
+    userDoc=null;
+    gym=null;
+    gymId=null;
+    current='dashboard';
 
     await loginScreen();
     return;
   }
 
-  await ensureUserWorkspace();
+  try {
 
-  if (userDoc?.role === 'superAdmin') {
-    current = 'admin-overview';
-  } else {
-    current = 'dashboard';
+    await workspace();
+
+    if(userDoc?.role==='superAdmin')
+      current='admin-overview';
+    else
+      current='dashboard';
+
+    await load();
+
+  } catch(err) {
+
+    console.error(err);
+
+    app.innerHTML=`
+      <div class="error-page">
+        <div>
+          <div class="error-icon">!</div>
+          <h2>Could not start FITDESK</h2>
+          <p>${esc(err?.message||'Please refresh and try again.')}</p>
+          <button class="primary-btn"
+            onclick="location.reload()">
+            Retry
+          </button>
+        </div>
+      </div>
+    `;
   }
-
-  await loadPage();
 });
