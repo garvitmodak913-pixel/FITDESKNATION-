@@ -1,7 +1,0 @@
-{
-  "name":"fitdesk",
-  "version":"3.0.0",
-  "private":true,
-  "description":"FITDESK Gym Management SaaS frontend",
-  "scripts":{"check":"node --check app.js && node --check functions/index.js"}
-}
