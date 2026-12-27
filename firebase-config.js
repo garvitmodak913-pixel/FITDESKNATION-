@@ -1,5 +1,5 @@
 export const firebaseConfig = {
-  apiKey: "AIzaSyDryDKknjZTQKpUUr8clYWoWcynALza22hc",
+  apiKey: "AIzaSyDryKdknJZTQKpUUr8clYoWcynALza22hc",
   authDomain: "fitdesknation-5c086.firebaseapp.com",
   projectId: "fitdesknation-5c086",
   storageBucket: "fitdesknation-5c086.firebasestorage.app",
