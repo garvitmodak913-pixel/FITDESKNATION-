@@ -1,6 +1,6 @@
 /* =========================================================
-   FITDESK — ELECTRIC BLUE PREMIUM THEME
-   STEP 1
+   FITDESK — PREMIUM ELECTRIC BLUE UI
+   COMPLETE STYLESHEET
 ========================================================= */
 
 :root {
@@ -12,34 +12,33 @@
   --fd-blue: #00a8ff;
   --fd-blue-light: #38bdf8;
   --fd-blue-dark: #0878b9;
-  --fd-blue-glow: rgba(0, 168, 255, 0.22);
+  --fd-blue-glow: rgba(0,168,255,.22);
 
   --fd-white: #f5f7fa;
   --fd-text: #d9e0e8;
   --fd-muted: #7d8795;
 
-  --fd-border: rgba(255,255,255,0.075);
-  --fd-border-blue: rgba(0,168,255,0.28);
+  --fd-border: rgba(255,255,255,.075);
+  --fd-border-blue: rgba(0,168,255,.28);
 
   --fd-radius: 18px;
 }
 
-/* ---------- GLOBAL ---------- */
+/* =========================================================
+   RESET
+========================================================= */
+
+* {
+  box-sizing: border-box;
+}
 
 html,
 body {
-  background:
-    radial-gradient(
-      700px 420px at 85% -10%,
-      rgba(0,168,255,0.10),
-      transparent 65%
-    ),
-    #05070a !important;
-
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #05070a !important;
   color: var(--fd-white);
-}
-
-body {
   font-family:
     Inter,
     -apple-system,
@@ -48,14 +47,37 @@ body {
     sans-serif;
 }
 
-/* ---------- APP ---------- */
+body {
+  overflow-x: hidden;
+}
 
-.app-shell,
-.fd-app {
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* =========================================================
+   GLOBAL BACKGROUND
+========================================================= */
+
+body,
+#app {
+  min-height: 100vh;
   background:
     radial-gradient(
-      650px 400px at 85% -10%,
-      rgba(0,168,255,0.07),
+      700px 420px at 85% -10%,
+      rgba(0,168,255,.10),
       transparent 65%
     ),
     linear-gradient(
@@ -65,163 +87,363 @@ body {
     ) !important;
 }
 
-/* ---------- SIDEBAR ---------- */
+/* =========================================================
+   AUTH / LOGIN / PIN SCREENS
+========================================================= */
+
+.auth-screen,
+.auth-page,
+.login-screen,
+.pin-screen,
+.pin-page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 24px;
+
+  background:
+    radial-gradient(
+      500px 400px at 50% 15%,
+      rgba(0,168,255,.13),
+      transparent 70%
+    ),
+    #05070a !important;
+}
+
+.auth-card,
+.pin-card,
+.auth-box {
+  width: min(100%, 430px);
+
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255,255,255,.055),
+      rgba(255,255,255,.018)
+    ) !important;
+
+  border: 1px solid rgba(0,168,255,.16) !important;
+  border-radius: 26px !important;
+
+  padding: 30px 24px;
+
+  box-shadow:
+    0 30px 90px rgba(0,0,0,.50),
+    0 0 50px rgba(0,168,255,.06);
+
+  backdrop-filter: blur(18px);
+}
+
+.auth-logo,
+.pin-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+
+.auth-logo img,
+.pin-logo img {
+  max-width: 220px;
+  max-height: 72px;
+  object-fit: contain;
+}
+
+.auth-card h1,
+.pin-card h1,
+.auth-box h1 {
+  color: #fff !important;
+  text-align: center;
+  margin: 0 0 8px;
+}
+
+.auth-card p,
+.pin-card p,
+.auth-box p {
+  color: var(--fd-muted) !important;
+  text-align: center;
+}
+
+/* ---------- PIN ---------- */
+
+.pin-title {
+  text-align: center;
+  color: #fff;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.pin-subtitle {
+  text-align: center;
+  color: var(--fd-muted);
+  margin-bottom: 24px;
+}
+
+.pin-dots,
+.pin-display {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 13px;
+  min-height: 32px;
+  margin: 18px 0 26px;
+}
+
+.pin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+
+  background: #27303a;
+  border: 1px solid #3a4652;
+
+  transition: .18s ease;
+}
+
+.pin-dot.filled,
+.pin-dot.active {
+  background: var(--fd-blue);
+  border-color: var(--fd-blue-light);
+
+  box-shadow:
+    0 0 16px rgba(0,168,255,.65);
+}
+
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  max-width: 310px;
+  margin: 0 auto;
+}
+
+.pin-key,
+.pin-btn,
+.keypad-btn {
+  min-height: 62px;
+
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 17px;
+
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255,255,255,.055),
+      rgba(255,255,255,.018)
+    );
+
+  color: #fff;
+  font-size: 21px;
+  font-weight: 650;
+
+  transition:
+    transform .12s ease,
+    background .12s ease,
+    border-color .12s ease;
+}
+
+.pin-key:hover,
+.pin-btn:hover,
+.keypad-btn:hover {
+  background: rgba(0,168,255,.10);
+  border-color: rgba(0,168,255,.30);
+}
+
+.pin-key:active,
+.pin-btn:active,
+.keypad-btn:active {
+  transform: scale(.94);
+}
+
+.pin-error,
+.pin-message,
+.error-text {
+  color: #ff6677 !important;
+  text-align: center;
+  min-height: 20px;
+  margin: 10px 0;
+}
+
+.pin-eye,
+.pin-backspace {
+  color: var(--fd-blue-light) !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+/* =========================================================
+   APP SHELL
+========================================================= */
+
+.app-shell,
+.fd-app {
+  min-height: 100vh;
+
+  background:
+    radial-gradient(
+      650px 400px at 85% -10%,
+      rgba(0,168,255,.07),
+      transparent 65%
+    ),
+    linear-gradient(
+      180deg,
+      #05070a,
+      #080b10
+    ) !important;
+}
+
+/* =========================================================
+   SIDEBAR
+========================================================= */
 
 .sidebar,
 .side {
   background:
     linear-gradient(
       180deg,
-      #080b10 0%,
-      #05070a 100%
+      #080b10,
+      #05070a
     ) !important;
 
-  border-right:
-    1px solid rgba(0,168,255,0.10) !important;
+  border-right: 1px solid rgba(0,168,255,.10) !important;
 }
 
 .side-brand strong {
-  color: #ffffff;
-  letter-spacing: 0.08em;
+  color: #fff !important;
+  letter-spacing: .08em;
 }
 
 .side-brand span {
-  color: #687381;
+  color: #687381 !important;
 }
 
-/* ---------- NAVIGATION ---------- */
+/* =========================================================
+   NAVIGATION
+========================================================= */
 
 .nav-item {
   color: #818b98 !important;
+
+  background: transparent !important;
+
   border: 1px solid transparent !important;
   border-radius: 13px !important;
-  transition: all .18s ease;
+
+  transition: .18s ease;
 }
 
 .nav-item:hover {
-  color: #ffffff !important;
-
-  background:
-    rgba(0,168,255,0.07) !important;
-
-  border-color:
-    rgba(0,168,255,0.10) !important;
+  color: #fff !important;
+  background: rgba(0,168,255,.07) !important;
+  border-color: rgba(0,168,255,.10) !important;
 }
 
 .nav-item.active {
-  color: #ffffff !important;
+  color: #fff !important;
 
   background:
     linear-gradient(
       90deg,
-      rgba(0,168,255,0.18),
-      rgba(0,168,255,0.035)
+      rgba(0,168,255,.18),
+      rgba(0,168,255,.035)
     ) !important;
 
-  border-color:
-    rgba(0,168,255,0.20) !important;
+  border-color: rgba(0,168,255,.20) !important;
 
   box-shadow:
     inset 3px 0 0 var(--fd-blue),
-    0 8px 30px rgba(0,0,0,0.20);
+    0 8px 30px rgba(0,0,0,.20);
 }
 
 .nav-item.active .nav-icon {
   color: var(--fd-blue-light) !important;
-
-  text-shadow:
-    0 0 14px rgba(0,168,255,0.55);
 }
 
-/* ---------- TOP BAR ---------- */
+/* =========================================================
+   TOPBAR
+========================================================= */
 
 .topbar {
-  border-color: var(--fd-border);
+  background: rgba(5,7,10,.72) !important;
+  border-color: var(--fd-border) !important;
+  backdrop-filter: blur(15px);
 }
 
 .top-title h1 {
-  color: #ffffff;
+  color: #fff !important;
 }
 
 .top-title p {
-  color: var(--fd-muted);
+  color: var(--fd-muted) !important;
 }
 
-/* ---------- BACK BUTTON ---------- */
-
 .back-btn {
-  background: rgba(255,255,255,0.035) !important;
-
-  border:
-    1px solid var(--fd-border) !important;
-
+  background: rgba(255,255,255,.035) !important;
+  border: 1px solid var(--fd-border) !important;
   color: #cbd5df !important;
-
-  border-radius: 12px;
+  border-radius: 12px !important;
 }
 
 .back-btn:hover {
-  background:
-    rgba(0,168,255,0.09) !important;
-
-  border-color:
-    var(--fd-border-blue) !important;
-
-  color: #ffffff !important;
+  background: rgba(0,168,255,.09) !important;
+  border-color: var(--fd-border-blue) !important;
+  color: #fff !important;
 }
 
-/* ---------- LIVE CLOCK ---------- */
+/* =========================================================
+   LIVE CLOCK
+========================================================= */
 
 .live-clock-box {
   background:
     linear-gradient(
       135deg,
-      rgba(0,168,255,0.09),
-      rgba(255,255,255,0.025)
+      rgba(0,168,255,.09),
+      rgba(255,255,255,.025)
     ) !important;
 
-  border:
-    1px solid rgba(0,168,255,0.16) !important;
-
-  border-radius: 12px;
+  border: 1px solid rgba(0,168,255,.16) !important;
+  border-radius: 12px !important;
 }
 
 .live-clock-box strong {
-  color: #ffffff;
+  color: #fff !important;
 }
 
 .live-clock-box span {
-  color: #687381;
+  color: #687381 !important;
 }
 
-/* ---------- HERO ---------- */
+/* =========================================================
+   HERO
+========================================================= */
 
 .dashboard-hero,
 .fd-hero {
   background:
     radial-gradient(
       450px 220px at 90% 0%,
-      rgba(0,168,255,0.15),
+      rgba(0,168,255,.15),
       transparent 70%
     ),
     linear-gradient(
       135deg,
-      rgba(255,255,255,0.045),
-      rgba(255,255,255,0.012)
+      rgba(255,255,255,.045),
+      rgba(255,255,255,.012)
     ) !important;
 
-  border:
-    1px solid rgba(0,168,255,0.15) !important;
-
+  border: 1px solid rgba(0,168,255,.15) !important;
   border-radius: 22px !important;
 
   box-shadow:
-    0 22px 70px rgba(0,0,0,0.35);
+    0 22px 70px rgba(0,0,0,.35);
 }
 
 .dashboard-hero h2,
 .fd-hero h2 {
-  color: #ffffff !important;
+  color: #fff !important;
 }
 
 .dashboard-hero p,
@@ -233,65 +455,59 @@ body {
   color: var(--fd-blue-light) !important;
 }
 
-/* ---------- PLAN CARD ---------- */
+/* =========================================================
+   PLAN CARD
+========================================================= */
 
 .hero-plan-card {
   background:
     linear-gradient(
       145deg,
-      rgba(0,168,255,0.13),
-      rgba(255,255,255,0.025)
+      rgba(0,168,255,.13),
+      rgba(255,255,255,.025)
     ) !important;
 
-  border:
-    1px solid rgba(0,168,255,0.20) !important;
+  border: 1px solid rgba(0,168,255,.20) !important;
 
   box-shadow:
-    0 12px 35px rgba(0,0,0,0.25);
+    0 12px 35px rgba(0,0,0,.25);
 }
 
 .hero-plan-card strong {
-  color: #ffffff;
+  color: #fff !important;
 }
 
 .hero-plan-card small {
-  color: var(--fd-blue-light);
+  color: var(--fd-blue-light) !important;
 }
 
-/* ---------- STAT CARDS ---------- */
+/* =========================================================
+   STAT CARDS
+========================================================= */
 
 .stat-card {
   background:
     radial-gradient(
       120px 90px at 100% 0%,
-      rgba(0,168,255,0.08),
+      rgba(0,168,255,.08),
       transparent 75%
     ),
     linear-gradient(
       145deg,
-      rgba(255,255,255,0.045),
-      rgba(255,255,255,0.012)
+      rgba(255,255,255,.045),
+      rgba(255,255,255,.012)
     ) !important;
 
-  border:
-    1px solid var(--fd-border) !important;
-
+  border: 1px solid var(--fd-border) !important;
   border-radius: 17px !important;
 
-  transition:
-    transform .18s ease,
-    border-color .18s ease,
-    box-shadow .18s ease;
+  transition: .18s ease;
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
-
-  border-color:
-    rgba(0,168,255,0.20) !important;
-
-  box-shadow:
-    0 15px 40px rgba(0,0,0,0.28);
+  border-color: rgba(0,168,255,.20) !important;
+  box-shadow: 0 15px 40px rgba(0,0,0,.28);
 }
 
 .stat-card > span {
@@ -299,55 +515,52 @@ body {
 }
 
 .stat-card > strong {
-  color: #ffffff !important;
+  color: #fff !important;
 }
 
 .stat-card > small {
   color: #626d7a !important;
 }
 
-/* ---------- PANELS ---------- */
+/* =========================================================
+   PANELS / CARDS
+========================================================= */
 
 .panel,
-.fd-panel {
+.fd-panel,
+.card {
   background:
     linear-gradient(
       145deg,
-      rgba(255,255,255,0.038),
-      rgba(255,255,255,0.012)
+      rgba(255,255,255,.038),
+      rgba(255,255,255,.012)
     ) !important;
 
-  border:
-    1px solid var(--fd-border) !important;
-
+  border: 1px solid var(--fd-border) !important;
   border-radius: 18px !important;
 }
 
-/* ---------- QUICK ACTIONS ---------- */
+/* =========================================================
+   QUICK ACTIONS
+========================================================= */
 
 .quick-card {
   background:
     linear-gradient(
       145deg,
-      rgba(255,255,255,0.035),
-      rgba(255,255,255,0.012)
+      rgba(255,255,255,.035),
+      rgba(255,255,255,.012)
     ) !important;
 
-  border:
-    1px solid var(--fd-border) !important;
-
+  border: 1px solid var(--fd-border) !important;
   border-radius: 14px !important;
 
-  transition: all .18s ease;
+  transition: .18s ease;
 }
 
 .quick-card:hover {
-  background:
-    rgba(0,168,255,0.065) !important;
-
-  border-color:
-    rgba(0,168,255,0.25) !important;
-
+  background: rgba(0,168,255,.065) !important;
+  border-color: rgba(0,168,255,.25) !important;
   transform: translateY(-2px);
 }
 
@@ -359,53 +572,52 @@ body {
   color: #6f7a87 !important;
 }
 
-/* ---------- PRIMARY BUTTON ---------- */
+/* =========================================================
+   BUTTONS
+========================================================= */
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
 
 .primary-btn {
   background:
     linear-gradient(
       135deg,
-      #00a8ff 0%,
-      #0878b9 100%
+      #00a8ff,
+      #0878b9
     ) !important;
 
-  border:
-    1px solid rgba(56,189,248,0.35) !important;
+  border: 1px solid rgba(56,189,248,.35) !important;
+  color: #fff !important;
 
-  color: #ffffff !important;
+  border-radius: 12px !important;
 
   box-shadow:
-    0 10px 30px rgba(0,168,255,0.18),
-    inset 0 1px 0 rgba(255,255,255,0.20);
+    0 10px 30px rgba(0,168,255,.18),
+    inset 0 1px 0 rgba(255,255,255,.20);
 }
 
 .primary-btn:hover {
   box-shadow:
-    0 14px 38px rgba(0,168,255,0.28);
+    0 14px 38px rgba(0,168,255,.28);
 }
 
-/* ---------- SMALL BUTTON ---------- */
-
 .small-btn {
-  border:
-    1px solid rgba(0,168,255,0.18) !important;
-
-  background:
-    rgba(0,168,255,0.055) !important;
-
-  color:
-    var(--fd-blue-light) !important;
+  border: 1px solid rgba(0,168,255,.18) !important;
+  background: rgba(0,168,255,.055) !important;
+  color: var(--fd-blue-light) !important;
+  border-radius: 10px !important;
 }
 
 .small-btn:hover {
-  background:
-    rgba(0,168,255,0.10) !important;
-
-  border-color:
-    rgba(0,168,255,0.30) !important;
+  background: rgba(0,168,255,.10) !important;
+  border-color: rgba(0,168,255,.30) !important;
 }
 
-/* ---------- INPUTS ---------- */
+/* =========================================================
+   INPUTS
+========================================================= */
 
 .field input,
 .field select,
@@ -413,14 +625,18 @@ body {
 input,
 select,
 textarea {
-  background:
-    #0a0e13 !important;
+  background: #0a0e13 !important;
 
-  border:
-    1px solid rgba(255,255,255,0.08) !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
 
-  color:
-    #f5f7fa !important;
+  color: #f5f7fa !important;
+
+  border-radius: 11px !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #596472 !important;
 }
 
 .field input:focus,
@@ -429,25 +645,218 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color:
-    rgba(0,168,255,0.50) !important;
+  outline: none !important;
+
+  border-color: rgba(0,168,255,.50) !important;
 
   box-shadow:
-    0 0 0 3px rgba(0,168,255,0.08) !important;
+    0 0 0 3px rgba(0,168,255,.08) !important;
 }
 
-/* ---------- TABLES ---------- */
+/* =========================================================
+   TABLES
+========================================================= */
+
+.table {
+  color: var(--fd-text) !important;
+}
+
+.table th {
+  color: var(--fd-muted) !important;
+}
+
+.table tbody tr {
+  border-color: var(--fd-border) !important;
+}
 
 .table tbody tr:hover {
-  background:
-    rgba(0,168,255,0.035) !important;
+  background: rgba(0,168,255,.035) !important;
 }
 
 .person-cell strong {
   color: #f5f7fa !important;
 }
 
-/* ---------- BADGES ---------- */
+/* =========================================================
+   BADGES
+========================================================= */
+
+.badge {
+  border-radius: 999px !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+}
 
 .badge.info {
-  color: #7dd3
+  color: #7dd3fc !important;
+  background: rgba(0,168,255,.09) !important;
+  border-color: rgba(0,168,255,.20) !important;
+}
+
+.badge.success {
+  color: #6ee7b7 !important;
+  background: rgba(16,185,129,.08) !important;
+}
+
+.badge.warning {
+  color: #fcd34d !important;
+  background: rgba(245,158,11,.08) !important;
+}
+
+.badge.danger {
+  color: #fb7185 !important;
+  background: rgba(244,63,94,.08) !important;
+}
+
+/* =========================================================
+   MODALS
+========================================================= */
+
+.modal-backdrop,
+.modal-overlay {
+  background: rgba(0,0,0,.72) !important;
+  backdrop-filter: blur(8px);
+}
+
+.modal,
+.modal-card {
+  background:
+    linear-gradient(
+      145deg,
+      #11161d,
+      #090d12
+    ) !important;
+
+  border: 1px solid rgba(0,168,255,.16) !important;
+
+  border-radius: 22px !important;
+
+  box-shadow:
+    0 30px 100px rgba(0,0,0,.60);
+}
+
+.modal h2,
+.modal h3,
+.modal-card h2,
+.modal-card h3 {
+  color: #fff !important;
+}
+
+.modal label,
+.modal-card label {
+  color: #9ba6b3 !important;
+}
+
+/* =========================================================
+   MOBILE
+========================================================= */
+
+@media (max-width: 800px) {
+
+  body {
+    font-size: 14px;
+  }
+
+  .sidebar,
+  .side {
+    width: min(84vw, 320px) !important;
+  }
+
+  .main,
+  .content,
+  .page-content {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .dashboard-hero,
+  .fd-hero {
+    border-radius: 18px !important;
+    padding: 18px !important;
+  }
+
+  .stat-card {
+    border-radius: 15px !important;
+  }
+
+  .panel,
+  .fd-panel {
+    border-radius: 16px !important;
+  }
+
+  .topbar {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  .pin-card,
+  .auth-card,
+  .auth-box {
+    width: 100%;
+    padding: 25px 18px;
+    border-radius: 22px !important;
+  }
+
+  .pin-keypad {
+    max-width: 290px;
+    gap: 10px;
+  }
+
+  .pin-key,
+  .pin-btn,
+  .keypad-btn {
+    min-height: 58px;
+  }
+}
+
+/* =========================================================
+   SMALL PHONES
+========================================================= */
+
+@media (max-width: 420px) {
+
+  .pin-keypad {
+    max-width: 270px;
+  }
+
+  .pin-key,
+  .pin-btn,
+  .keypad-btn {
+    min-height: 55px;
+  }
+
+  .pin-dot {
+    width: 10px;
+    height: 10px;
+  }
+}
+
+/* =========================================================
+   SCROLLBAR
+========================================================= */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #05070a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1c2a35;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #00a8ff;
+}
+
+/* =========================================================
+   SELECTION
+========================================================= */
+
+::selection {
+  background: rgba(0,168,255,.30);
+  color: #fff;
+}
