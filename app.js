@@ -137,10 +137,32 @@ function monthsFrom(date, months) {
   return d.toISOString().slice(0, 10);
 }
 
-function daysLeft(date) {
-  if (!date) return 0;
+function toDateValue(value) {
+  if (!value) return null;
 
-  const end = new Date(date);
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? null : value;
+  }
+
+  if (typeof value?.toDate === 'function') {
+    const d = value.toDate();
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  if (typeof value?.seconds === 'number') {
+    const d = new Date(value.seconds * 1000);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function daysLeft(date) {
+  const parsed = toDateValue(date);
+  if (!parsed) return 0;
+
+  const end = new Date(parsed);
   end.setHours(23, 59, 59, 999);
 
   const now = new Date();
@@ -149,6 +171,29 @@ function daysLeft(date) {
   return Math.ceil(
     (end - now) / 86400000
   );
+}
+
+function addMonthsSafe(value, months) {
+  const base = toDateValue(value) || new Date();
+  const d = new Date(base);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + Number(months || 1));
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d.toISOString().slice(0, 10);
+}
+
+function normalizePhone(phone) {
+  let value = String(phone || '').replace(/\D/g, '');
+  if (value.length === 10) value = '91' + value;
+  return value;
+}
+
+function whatsappLink(phone, message = '') {
+  const number = normalizePhone(phone);
+  if (!number) return '';
+  return `https://wa.me/${number}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
 }
 
 async function hashPin(pin) {
@@ -191,6 +236,36 @@ function brandMark() {
       <b>F</b>
     </div>
   `;
+}
+
+function downloadCSV(filename, records) {
+  const rows = Array.isArray(records) ? records : [];
+  if (!rows.length) return;
+
+  const headers = Object.keys(rows[0]);
+  const escapeCSV = value => {
+    const text = String(value ?? '');
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+
+  const csv = [
+    headers.map(escapeCSV).join(','),
+    ...rows.map(row => headers.map(h => escapeCSV(row[h])).join(','))
+  ].join('\n');
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+function csvDateStamp() {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function field(
@@ -876,7 +951,7 @@ function isAdmin() {
 ========================================================= */
 
 function demoExpired() {
-  if (!gym?.demoStartedAt) return false;
+  if (!toDateValue(gym?.demoStartedAt)) return false;
 
   if (
     gym.status === 'active' ||
@@ -887,7 +962,7 @@ function demoExpired() {
 
   return daysLeft(
     new Date(
-      new Date(gym.demoStartedAt).getTime() +
+      toDateValue(gym.demoStartedAt).getTime() +
       Number(gym.demoDays || 7) *
       86400000
     )
@@ -895,13 +970,13 @@ function demoExpired() {
 }
 
 function demoRemaining() {
-  if (!gym?.demoStartedAt) return 0;
+  if (!toDateValue(gym?.demoStartedAt)) return 0;
 
   return Math.max(
     0,
     daysLeft(
       new Date(
-        new Date(gym.demoStartedAt).getTime() +
+        toDateValue(gym.demoStartedAt).getTime() +
         Number(gym.demoDays || 7) *
         86400000
       )
@@ -951,7 +1026,7 @@ function shell(content, title, subtitle) {
     : OWNER_NAV;
 
   return `
-    <div class="app-shell ${mobileMenuOpen ? 'menu-open' : ''}">
+    <div class="app-shell">
 
       <aside class="sidebar">
 
@@ -1426,12 +1501,10 @@ async function members() {
           </p>
         </div>
 
-        <button
-          class="primary-btn"
-          id="addMemberBtn"
-        >
-          + Add Member
-        </button>
+        <div class="panel-actions">
+          <button class="secondary-btn" id="exportMembersBtn">Export CSV</button>
+          <button class="primary-btn" id="addMemberBtn">+ Add Member</button>
+        </div>
 
       </div>
 
@@ -1515,12 +1588,28 @@ async function members() {
                       </td>
 
                       <td>
+                        <button class="small-btn" data-view-member="${member.id}">View</button>
+                        <button class="small-btn" data-edit-member="${member.id}">Edit</button>
+                        <button class="small-btn" data-renew-member="${member.id}">Renew</button>
+                        ${member.phone ? `<a class="small-btn" target="_blank" rel="noopener" href="${whatsappLink(member.phone)}">WhatsApp</a>` : ''}
+
                         <button
                           class="small-btn"
-                          data-edit-member="${member.id}"
+                          data-renew-member="${member.id}"
                         >
-                          Edit
+                          Renew
                         </button>
+
+                        ${member.phone ? `
+                          <a
+                            class="small-btn"
+                            href="${esc(whatsappLink(member.phone, `Hello ${member.name || ''}, this is your FITDESK gym.`))}"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            WhatsApp
+                          </a>
+                        ` : ''}
 
                         <button
                           class="danger-btn"
@@ -1701,6 +1790,71 @@ async function openMemberModal(id = '') {
   );
 }
 
+async function openRenewModal(id) {
+  const snap = await getDoc(ref('members', id));
+  if (!snap.exists()) return;
+
+  const member = { id, ...snap.data() };
+  const currentEnd = member.membershipEnd || today();
+
+  openModal(
+    `Renew ${member.name || 'Member'}`,
+    `
+      <form id="renewForm">
+        ${selectField('Duration', 'months', [
+          { value: 1, label: '1 Month' },
+          { value: 3, label: '3 Months' },
+          { value: 6, label: '6 Months' },
+          { value: 12, label: '12 Months' }
+        ], 1)}
+
+        ${field('Plan price', 'price', '', 'number', '0')}
+
+        ${field('Paid now', 'paidNow', '0', 'number', '0')}
+
+        <div class="notice-box">
+          Current expiry: <strong>${dateText(currentEnd)}</strong>
+        </div>
+
+        <button class="primary-btn wide">Renew Membership</button>
+      </form>
+    `,
+    async fd => {
+      const months = Math.max(1, Number(fd.get('months') || 1));
+      const price = Math.max(0, Number(fd.get('price') || 0));
+      const paidNow = Math.max(0, Number(fd.get('paidNow') || 0));
+      if (paidNow > price) throw new Error('Paid amount cannot exceed plan price.');
+
+      const base = daysLeft(currentEnd) > 0 ? currentEnd : today();
+      const newEnd = addMonthsSafe(base, months);
+      const newDue = Math.max(0, Number(member.pendingAmount || 0) + price - paidNow);
+
+      await updateDoc(ref('members', id), {
+        membershipStart: member.membershipStart || today(),
+        membershipEnd: newEnd,
+        pendingAmount: newDue,
+        status: 'active',
+        updatedAt: nowISO()
+      });
+
+      if (paidNow > 0) {
+        await addDoc(col('payments'), {
+          memberId: id,
+          memberName: member.name || '',
+          amount: paidNow,
+          method: 'Cash',
+          type: 'renewal',
+          date: today(),
+          createdAt: nowISO()
+        });
+      }
+
+      closeModal();
+      render();
+    }
+  );
+}
+
 /* =========================================================
    ATTENDANCE
 ========================================================= */
@@ -1813,7 +1967,29 @@ async function attendance() {
       }
 
     </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Recent Attendance History</h2>
+          <p>Latest check-ins recorded for this gym.</p>
+        </div>
+      </div>
+      <div id="attendanceHistory" class="muted-block">Loading history…</div>
+    </section>
   `;
+}
+
+async function loadAttendanceHistory() {
+  const el = document.getElementById('attendanceHistory');
+  if (!el) return;
+  const snap = await getDocs(col('attendance')).catch(() => null);
+  if (!snap) { el.textContent = 'History unavailable.'; return; }
+  const data = rows(snap).sort((a,b) => String(b.createdAt || b.time || '').localeCompare(String(a.createdAt || a.time || ''))).slice(0, 50);
+  if (!data.length) { el.innerHTML = '<p>No attendance history yet.</p>'; return; }
+  const memberSnap = await getDocs(col('members'));
+  const memberMap = Object.fromEntries(rows(memberSnap).map(m => [m.id, m.name || m.phone || m.id]));
+  el.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Time</th></tr></thead><tbody>${data.map(x => `<tr><td>${dateText(x.date)}</td><td>${esc(memberMap[x.memberId] || x.memberId || '—')}</td><td>${dateTimeText(x.time || x.createdAt)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 async function markAttendance(
@@ -1999,12 +2175,10 @@ async function payments() {
           </p>
         </div>
 
-        <button
-          class="primary-btn"
-          id="addPaymentBtn"
-        >
-          + Record Payment
-        </button>
+        <div class="panel-actions">
+          <button class="secondary-btn" id="exportPaymentsBtn">Export CSV</button>
+          <button class="primary-btn" id="addPaymentBtn">+ Record Payment</button>
+        </div>
 
       </div>
 
@@ -2112,15 +2286,33 @@ async function openPaymentModal() {
           x => x.id === memberId
         );
 
+      const amount = Number(fd.get('amount') || 0);
+      if (!member) throw new Error('Select a member.');
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Enter a valid payment amount.');
+      }
+
+      const pendingBefore = Number(member.pendingAmount || 0);
+      const pendingAfter = Math.max(0, pendingBefore - amount);
+
       await addDoc(
         col('payments'),
         {
           memberId,
           memberName: member?.name || '',
-          amount: Number(fd.get('amount') || 0),
+          amount,
           method: String(fd.get('method') || 'Cash'),
           date: String(fd.get('date') || today()),
           createdAt: nowISO()
+        }
+      );
+
+      await updateDoc(
+        ref('members', memberId),
+        {
+          pendingAmount: pendingAfter,
+          status: member.status === 'inactive' ? 'active' : (pendingAfter === 0 ? 'active' : member.status || 'active'),
+          updatedAt: nowISO()
         }
       );
 
@@ -2157,12 +2349,10 @@ async function expenses() {
           <p>Track gym spending.</p>
         </div>
 
-        <button
-          class="primary-btn"
-          id="addExpenseBtn"
-        >
-          + Add Expense
-        </button>
+        <div class="panel-actions">
+          <button class="secondary-btn" id="exportExpensesBtn">Export CSV</button>
+          <button class="primary-btn" id="addExpenseBtn">+ Add Expense</button>
+        </div>
 
       </div>
 
@@ -2322,6 +2512,7 @@ async function enquiries() {
                     <th>Phone</th>
                     <th>Interest</th>
                     <th>Status</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
 
@@ -2332,6 +2523,10 @@ async function enquiries() {
                       <td>${esc(x.phone || '—')}</td>
                       <td>${esc(x.interest || '—')}</td>
                       <td>${statusBadge(x.status || 'new')}</td>
+                      <td>
+                        <button class="small-btn" data-enquiry-status="${x.id}" data-status="contacted">Contacted</button>
+                        <button class="small-btn" data-convert-enquiry="${x.id}">Convert</button>
+                      </td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -2348,6 +2543,53 @@ async function enquiries() {
 
     </section>
   `;
+}
+
+async function openMemberDetails(id) {
+  const snap = await getDoc(ref('members', id));
+  if (!snap.exists()) return;
+  const m = snap.data();
+  const remaining = daysLeft(m.membershipEnd || m.expiryDate);
+  openModal('Member Details', `
+    <div class="detail-grid">
+      <div><span>Name</span><strong>${esc(m.name || '—')}</strong></div>
+      <div><span>Phone</span><strong>${esc(m.phone || '—')}</strong></div>
+      <div><span>Email</span><strong>${esc(m.email || '—')}</strong></div>
+      <div><span>Plan</span><strong>${esc(m.plan || '—')}</strong></div>
+      <div><span>Start</span><strong>${dateText(m.membershipStart)}</strong></div>
+      <div><span>Expiry</span><strong>${dateText(m.membershipEnd || m.expiryDate)}</strong></div>
+      <div><span>Days left</span><strong>${remaining}</strong></div>
+      <div><span>Pending</span><strong>${money(m.pendingAmount || 0)}</strong></div>
+    </div>
+    <div class="panel-actions modal-actions">
+      ${m.phone ? `<a class="primary-btn" target="_blank" rel="noopener" href="${whatsappLink(m.phone, `Hello ${m.name || ''}, this is FITDESK. Your membership status is being checked.`)}">WhatsApp</a>` : ''}
+      <button class="secondary-btn" data-detail-edit="${id}">Edit Member</button>
+    </div>
+  `, async () => {});
+  document.querySelector('[data-detail-edit]')?.addEventListener('click', () => { closeModal(); openMemberModal(id); });
+}
+
+async function convertEnquiry(id) {
+  const snap = await getDoc(ref('enquiries', id));
+  if (!snap.exists()) return;
+  const e = snap.data();
+  const plan = prompt('Plan for new member:', e.interest || 'Monthly');
+  if (plan === null) return;
+  await addDoc(col('members'), {
+    name: String(e.name || '').trim(),
+    phone: String(e.phone || '').trim(),
+    email: String(e.email || '').trim(),
+    plan: String(plan || 'Monthly').trim(),
+    membershipStart: today(),
+    membershipEnd: monthsFrom(today(), 1),
+    pendingAmount: 0,
+    status: 'active',
+    sourceEnquiryId: id,
+    createdAt: nowISO(),
+    updatedAt: nowISO()
+  });
+  await updateDoc(ref('enquiries', id), { status: 'converted', convertedAt: nowISO(), updatedAt: nowISO() });
+  render();
 }
 
 function openEnquiryModal() {
@@ -2536,6 +2778,9 @@ function openStaffModal() {
           role:
             String(fd.get('role') || 'Staff'),
 
+          access:
+            String(fd.get('access') || 'Attendance only'),
+
           createdAt: nowISO()
         }
       );
@@ -2618,6 +2863,7 @@ async function reports() {
           <h2>Business Summary</h2>
           <p>Current recorded data.</p>
         </div>
+        <button class="secondary-btn" id="exportReportsBtn">Export Summary CSV</button>
       </div>
 
       <div class="info-grid">
@@ -2983,10 +3229,10 @@ async function adminGyms() {
                       </td>
 
                       <td>
-                        ${x.demoStartedAt
+                        ${toDateValue(x.demoStartedAt)
                           ? `${daysLeft(
                               new Date(
-                                new Date(x.demoStartedAt).getTime() +
+                                toDateValue(x.demoStartedAt).getTime() +
                                 Number(x.demoDays || 7) *
                                 86400000
                               )
@@ -3586,6 +3832,14 @@ function bindCommon() {
 
         mobileMenuOpen = false;
 
+        document
+          .querySelector('.sidebar')
+          ?.classList.remove('mobile-open');
+
+        document
+          .getElementById('mobileOverlay')
+          ?.classList.remove('show');
+
         render();
       };
     });
@@ -3600,9 +3854,16 @@ function bindCommon() {
         !mobileMenuOpen;
 
       document
-        .querySelector('.app-shell')
+        .querySelector('.sidebar')
         ?.classList.toggle(
-          'menu-open',
+          'mobile-open',
+          mobileMenuOpen
+        );
+
+      document
+        .getElementById('mobileOverlay')
+        ?.classList.toggle(
+          'show',
           mobileMenuOpen
         );
     }
@@ -3617,10 +3878,14 @@ function bindCommon() {
       mobileMenuOpen = false;
 
       document
-        .querySelector('.app-shell')
+        .querySelector('.sidebar')
         ?.classList.remove(
-          'menu-open'
+          'mobile-open'
         );
+
+      document
+        .getElementById('mobileOverlay')
+        ?.classList.remove('show');
     }
   );
 
@@ -3674,6 +3939,19 @@ function bindOwner() {
     () => openMemberModal()
   );
 
+  document.getElementById('exportMembersBtn')?.addEventListener('click', async () => {
+    const snap = await getDocs(col('members'));
+    downloadCSV(`FITDESK_members_${csvDateStamp()}.csv`, rows(snap).map(x => ({
+      name: x.name || '', phone: x.phone || '', email: x.email || '', plan: x.plan || '',
+      start: x.membershipStart || '', expiry: x.membershipEnd || x.expiryDate || '',
+      status: x.status || '', pending: Number(x.pendingAmount || 0)
+    })));
+  });
+
+  document.querySelectorAll('[data-view-member]').forEach(button => {
+    button.onclick = () => openMemberDetails(button.dataset.viewMember);
+  });
+
   document
     .querySelectorAll('[data-edit-member]')
     .forEach(button => {
@@ -3682,6 +3960,13 @@ function bindOwner() {
         openMemberModal(
           button.dataset.editMember
         );
+    });
+
+  document
+    .querySelectorAll('[data-renew-member]')
+    .forEach(button => {
+      button.onclick = () =>
+        openRenewModal(button.dataset.renewMember);
     });
 
   document
@@ -3760,6 +4045,17 @@ function bindOwner() {
     filter
   );
 
+  document.getElementById('exportAttendanceBtn')?.addEventListener('click', async () => {
+    const snap = await getDocs(col('attendance'));
+    const memberSnap = await getDocs(col('members'));
+    const names = Object.fromEntries(rows(memberSnap).map(m => [m.id, m.name || m.phone || m.id]));
+    downloadCSV(`FITDESK_attendance_${csvDateStamp()}.csv`, rows(snap).map(x => ({
+      date: x.date || '', member: names[x.memberId] || x.memberId || '', time: x.time || x.createdAt || ''
+    })));
+  });
+
+  loadAttendanceHistory();
+
   document
     .querySelectorAll('[data-attendance]')
     .forEach(button => {
@@ -3778,6 +4074,20 @@ function bindOwner() {
     openMembershipModal
   );
 
+  document.getElementById('exportPaymentsBtn')?.addEventListener('click', async () => {
+    const snap = await getDocs(col('payments'));
+    downloadCSV(`FITDESK_payments_${csvDateStamp()}.csv`, rows(snap).map(x => ({
+      date: x.date || '', member: x.memberName || x.memberId || '', amount: Number(x.amount || 0), method: x.method || '', type: x.type || 'payment'
+    })));
+  });
+
+  document.getElementById('exportExpensesBtn')?.addEventListener('click', async () => {
+    const snap = await getDocs(col('expenses'));
+    downloadCSV(`FITDESK_expenses_${csvDateStamp()}.csv`, rows(snap).map(x => ({
+      date: x.date || '', category: x.category || '', amount: Number(x.amount || 0), note: x.note || ''
+    })));
+  });
+
   document.getElementById(
     'addPaymentBtn'
   )?.addEventListener(
@@ -3792,6 +4102,17 @@ function bindOwner() {
     openExpenseModal
   );
 
+  document.querySelectorAll('[data-enquiry-status]').forEach(button => {
+    button.onclick = async () => {
+      await updateDoc(ref('enquiries', button.dataset.enquiryStatus), { status: button.dataset.status || 'contacted', updatedAt: nowISO() });
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-convert-enquiry]').forEach(button => {
+    button.onclick = () => convertEnquiry(button.dataset.convertEnquiry);
+  });
+
   document.getElementById(
     'addEnquiryBtn'
   )?.addEventListener(
@@ -3805,6 +4126,18 @@ function bindOwner() {
     'click',
     openStaffModal
   );
+
+  document.getElementById('exportReportsBtn')?.addEventListener('click', async () => {
+    const [m,p,e] = await Promise.all([getDocs(col('members')), getDocs(col('payments')), getDocs(col('expenses'))]);
+    const membersData = rows(m), paymentsData = rows(p), expensesData = rows(e);
+    const revenue = paymentsData.reduce((n,x)=>n+Number(x.amount||0),0);
+    const expensesTotal = expensesData.reduce((n,x)=>n+Number(x.amount||0),0);
+    downloadCSV(`FITDESK_report_${csvDateStamp()}.csv`, [{
+      metric:'Members', value:membersData.length
+    },{
+      metric:'Active Members', value:membersData.filter(x=>x.status!=='inactive').length
+    },{metric:'Revenue', value:revenue},{metric:'Expenses',value:expensesTotal},{metric:'Net',value:revenue-expensesTotal},{metric:'Pending',value:membersData.reduce((n,x)=>n+Number(x.pendingAmount||0),0)}]);
+  });
 
   document.getElementById(
     'gymSettingsForm'
