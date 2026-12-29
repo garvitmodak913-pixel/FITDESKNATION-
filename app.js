@@ -7346,3 +7346,6 @@ onAuthStateChanged(
 
         </div>
       `;
+    }
+  }
+);
