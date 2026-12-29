@@ -1,6 +1,6 @@
 /* =========================================================
    FITDESK — PREMIUM BLACK / GOLD / PLATINUM UI
-   COMPLETE STYLESHEET
+   COMPLETE FINAL STYLESHEET
 ========================================================= */
 
 :root {
@@ -17,9 +17,14 @@
   --fd-white: #f5f7fa;
   --fd-text: #d9e0e8;
   --fd-muted: #7d8795;
+  --fd-muted-2: #596472;
 
   --fd-border: rgba(255,255,255,.075);
   --fd-border-blue: rgba(212,168,58,.28);
+
+  --fd-green: #22c55e;
+  --fd-yellow: #f59e0b;
+  --fd-red: #ef4444;
 
   --fd-radius: 18px;
 }
@@ -60,11 +65,16 @@ textarea {
 
 button {
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
   color: inherit;
   text-decoration: none;
+}
+
+img {
+  max-width: 100%;
 }
 
 /* =========================================================
@@ -88,7 +98,7 @@ body,
 }
 
 /* =========================================================
-   AUTH / LOGIN / PIN SCREENS
+   AUTH / LOGIN / PIN
 ========================================================= */
 
 .auth-screen,
@@ -101,7 +111,6 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-
   padding: 24px;
 
   background:
@@ -141,11 +150,14 @@ body,
 .pin-logo {
   display: flex;
   justify-content: center;
-  margin-bottom: 22px;
+  align-items: center;
+  margin: 0 auto 22px;
 }
 
 .auth-logo img,
 .pin-logo img {
+  display: block;
+  width: auto;
   max-width: 220px;
   max-height: 72px;
   object-fit: contain;
@@ -166,13 +178,16 @@ body,
   text-align: center;
 }
 
-/* ---------- PIN ---------- */
+/* =========================================================
+   PIN
+========================================================= */
 
 .pin-title {
   text-align: center;
   color: #fff;
   font-size: 25px;
   font-weight: 700;
+  margin: 0;
 }
 
 .pin-subtitle {
@@ -195,10 +210,8 @@ body,
   width: 12px;
   height: 12px;
   border-radius: 50%;
-
   background: #27303a;
   border: 1px solid #3a4652;
-
   transition: .18s ease;
 }
 
@@ -206,9 +219,7 @@ body,
 .pin-dot.active {
   background: var(--fd-blue);
   border-color: var(--fd-blue-light);
-
-  box-shadow:
-    0 0 16px rgba(212,168,58,.65);
+  box-shadow: 0 0 16px rgba(212,168,58,.65);
 }
 
 .pin-keypad {
@@ -223,7 +234,6 @@ body,
 .pin-btn,
 .keypad-btn {
   min-height: 62px;
-
   border: 1px solid rgba(255,255,255,.08);
   border-radius: 17px;
 
@@ -241,7 +251,8 @@ body,
   transition:
     transform .12s ease,
     background .12s ease,
-    border-color .12s ease;
+    border-color .12s ease,
+    box-shadow .12s ease;
 }
 
 .pin-key:hover,
@@ -249,6 +260,7 @@ body,
 .keypad-btn:hover {
   background: rgba(212,168,58,.10);
   border-color: rgba(212,168,58,.30);
+  box-shadow: 0 8px 22px rgba(212,168,58,.08);
 }
 
 .pin-key:active,
@@ -280,7 +292,6 @@ body,
 .app-shell,
 .fd-app {
   min-height: 100vh;
-
   background:
     radial-gradient(
       650px 400px at 85% -10%,
@@ -294,12 +305,34 @@ body,
     ) !important;
 }
 
+.app-shell {
+  display: flex;
+  position: relative;
+}
+
 /* =========================================================
    SIDEBAR
 ========================================================= */
 
 .sidebar,
 .side {
+  width: 250px;
+  min-width: 250px;
+
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+
+  z-index: 900;
+
+  display: flex;
+  flex-direction: column;
+
+  padding: 18px 14px;
+
+  overflow-y: auto;
+
   background:
     linear-gradient(
       180deg,
@@ -310,13 +343,40 @@ body,
   border-right: 1px solid rgba(212,168,58,.10) !important;
 }
 
+.sidebar-brand,
+.side-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 18px;
+}
+
+.sidebar-brand img,
+.side-brand img {
+  display: block;
+  width: auto;
+  max-width: 155px;
+  max-height: 54px;
+  object-fit: contain;
+}
+
+.sidebar-brand strong,
 .side-brand strong {
   color: #fff !important;
   letter-spacing: .08em;
 }
 
+.sidebar-brand span,
 .side-brand span {
   color: #687381 !important;
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 /* =========================================================
@@ -324,14 +384,27 @@ body,
 ========================================================= */
 
 .nav-item {
-  color: #818b98 !important;
+  width: 100%;
 
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 11px 12px;
+
+  color: #818b98 !important;
   background: transparent !important;
 
   border: 1px solid transparent !important;
   border-radius: 13px !important;
 
   transition: .18s ease;
+}
+
+.nav-icon {
+  width: 24px;
+  min-width: 24px;
+  text-align: center;
 }
 
 .nav-item:hover {
@@ -362,22 +435,145 @@ body,
 }
 
 /* =========================================================
+   SIDEBAR BOTTOM / USER
+========================================================= */
+
+.sidebar-bottom {
+  margin-top: auto;
+  padding: 14px 4px;
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.sidebar-user strong,
+.sidebar-user span {
+  display: block;
+}
+
+.sidebar-user span {
+  font-size: 11px;
+  color: #687381;
+}
+
+.avatar,
+.top-avatar {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+
+  background:
+    linear-gradient(
+      145deg,
+      rgba(212,168,58,.18),
+      rgba(212,168,58,.05)
+    );
+
+  color: #fff;
+  border: 1px solid rgba(212,168,58,.18);
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+}
+
+/* =========================================================
+   MAIN AREA
+========================================================= */
+
+.main-area {
+  width: 100%;
+  min-width: 0;
+  margin-left: 250px;
+}
+
+/* =========================================================
    TOPBAR
 ========================================================= */
 
 .topbar {
-  background: rgba(5,7,10,.72) !important;
-  border-color: var(--fd-border) !important;
+  min-height: 74px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+
+  padding: 14px 22px;
+
+  position: sticky;
+  top: 0;
+  z-index: 700;
+
+  background: rgba(5,7,10,.88) !important;
+  border-bottom: 1px solid rgba(255,255,255,.05) !important;
+
   backdrop-filter: blur(15px);
 }
 
-.top-title h1 {
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.top-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.top-title h1,
+.topbar h1 {
   color: #fff !important;
 }
 
-.top-title p {
+.top-title p,
+.topbar p {
   color: var(--fd-muted) !important;
 }
+
+/* =========================================================
+   HAMBURGER / BACK
+========================================================= */
+
+.hamburger,
+.back-btn {
+  display: none;
+
+  align-items: center;
+  justify-content: center;
+
+  width: 40px;
+  height: 40px;
+
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+
+  background: rgba(255,255,255,.035);
+  color: #fff;
+}
+
+.hamburger:hover,
+.back-btn:hover {
+  background: rgba(212,168,58,.08);
+  border-color: rgba(212,168,58,.20);
+}
+
+/* =========================================================
+   BACK BUTTON
+========================================================= */
 
 .back-btn {
   background: rgba(255,255,255,.035) !important;
@@ -414,6 +610,17 @@ body,
 
 .live-clock-box span {
   color: #687381 !important;
+}
+
+/* =========================================================
+   PAGE CONTENT
+========================================================= */
+
+.page-content {
+  width: 100%;
+  max-width: 1500px;
+  margin: auto;
+  padding: 20px;
 }
 
 /* =========================================================
@@ -482,10 +689,18 @@ body,
 }
 
 /* =========================================================
-   STAT CARDS
+   DASHBOARD STATS
 ========================================================= */
 
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .stat-card {
+  min-width: 0;
+
   background:
     radial-gradient(
       120px 90px at 100% 0%,
@@ -544,7 +759,15 @@ body,
    QUICK ACTIONS
 ========================================================= */
 
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .quick-card {
+  min-width: 0;
+
   background:
     linear-gradient(
       145deg,
@@ -572,15 +795,41 @@ body,
   color: #6f7a87 !important;
 }
 
+/* Quick action controls */
+.quick-card button,
+.quick-card a {
+  color: #fff !important;
+  background:
+    linear-gradient(
+      135deg,
+      rgba(212,168,58,.14),
+      rgba(212,168,58,.035)
+    ) !important;
+  border: 1px solid rgba(212,168,58,.20) !important;
+  border-radius: 11px !important;
+}
+
+.quick-card button:hover,
+.quick-card a:hover {
+  background:
+    linear-gradient(
+      135deg,
+      rgba(212,168,58,.24),
+      rgba(212,168,58,.07)
+    ) !important;
+  border-color: rgba(212,168,58,.38) !important;
+}
+
 /* =========================================================
    BUTTONS
 ========================================================= */
 
-button {
-  -webkit-tap-highlight-color: transparent;
-}
-
 .primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
   background:
     linear-gradient(
       135deg,
@@ -588,7 +837,7 @@ button {
       #9a6c18
     ) !important;
 
-  border: 1px solid rgba(56,189,248,.35) !important;
+  border: 1px solid rgba(212,168,58,.40) !important;
   color: #fff !important;
 
   border-radius: 12px !important;
@@ -601,13 +850,50 @@ button {
 .primary-btn:hover {
   box-shadow:
     0 14px 38px rgba(212,168,58,.28);
+  filter: brightness(1.06);
+}
+
+.secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  padding: 10px 13px;
+
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: 10px;
+
+  background: rgba(255,255,255,.045);
+  color: #fff;
+
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.secondary-btn:hover {
+  background: rgba(212,168,58,.08);
+  border-color: rgba(212,168,58,.20);
 }
 
 .small-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  margin: 2px;
+  padding: 7px 9px;
+
   border: 1px solid rgba(212,168,58,.18) !important;
+  border-radius: 9px !important;
+
   background: rgba(212,168,58,.055) !important;
   color: var(--fd-blue-light) !important;
-  border-radius: 10px !important;
+
+  text-decoration: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
 }
 
 .small-btn:hover {
@@ -625,6 +911,8 @@ button {
 input,
 select,
 textarea {
+  width: 100%;
+
   background: #0a0e13 !important;
 
   border: 1px solid rgba(255,255,255,.08) !important;
@@ -687,7 +975,7 @@ textarea:focus {
 }
 
 .badge.info {
-  color: #7dd3fc !important;
+  color: #f3d47a !important;
   background: rgba(212,168,58,.09) !important;
   border-color: rgba(212,168,58,.20) !important;
 }
@@ -705,6 +993,45 @@ textarea:focus {
 .badge.danger {
   color: #fb7185 !important;
   background: rgba(244,63,94,.08) !important;
+}
+
+/* =========================================================
+   GYM STATUS
+========================================================= */
+
+.gym-status,
+.status-card,
+.gym-status-card {
+  min-width: 0;
+
+  background:
+    linear-gradient(
+      145deg,
+      rgba(212,168,58,.09),
+      rgba(255,255,255,.018)
+    ) !important;
+
+  border: 1px solid rgba(212,168,58,.16) !important;
+  border-radius: 16px !important;
+
+  color: #fff !important;
+}
+
+.gym-status strong,
+.status-card strong,
+.gym-status-card strong {
+  color: #fff !important;
+}
+
+.gym-status span,
+.status-card span,
+.gym-status-card span {
+  color: var(--fd-muted) !important;
+}
+
+.gym-status .badge,
+.status-card .badge {
+  box-shadow: 0 0 18px rgba(34,197,94,.08);
 }
 
 /* =========================================================
@@ -746,6 +1073,63 @@ textarea:focus {
   color: #9ba6b3 !important;
 }
 
+.modal-actions {
+  margin-top: 8px;
+}
+
+/* =========================================================
+   DETAIL GRID
+========================================================= */
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.detail-grid > div,
+.muted-block {
+  padding: 12px;
+
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: 12px;
+
+  background: rgba(255,255,255,.025);
+}
+
+.detail-grid span {
+  display: block;
+  color: #7d8996;
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+
+.detail-grid strong {
+  display: block;
+  color: #fff;
+}
+
+/* =========================================================
+   PANEL ACTIONS
+========================================================= */
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* =========================================================
+   MOBILE OVERLAY
+========================================================= */
+
+.mobile-overlay {
+  display: none;
+}
+
 /* =========================================================
    MOBILE
 ========================================================= */
@@ -759,6 +1143,22 @@ textarea:focus {
   .sidebar,
   .side {
     width: min(84vw, 320px) !important;
+    min-width: min(84vw, 320px) !important;
+
+    transform: translateX(-105%);
+    transition: transform .22s ease;
+
+    box-shadow:
+      20px 0 70px rgba(0,0,0,.55);
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .main-area {
+    width: 100%;
+    margin-left: 0;
   }
 
   .main,
@@ -768,14 +1168,111 @@ textarea:focus {
     max-width: 100% !important;
   }
 
+  .page-content {
+    padding: 12px;
+  }
+
+  .topbar {
+    min-height: 64px;
+    padding: 10px 12px !important;
+  }
+
+  .topbar h1 {
+    font-size: 18px;
+  }
+
+  .topbar p {
+    margin: 2px 0 0;
+    font-size: 11px;
+  }
+
+  .topbar-left {
+    min-width: 0;
+  }
+
+  .top-title {
+    min-width: 0;
+  }
+
+  .top-title h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .hamburger {
+    display: inline-flex !important;
+    flex-shrink: 0;
+  }
+
+  .back-btn {
+    display: none;
+  }
+
+  .live-clock,
+  .live-clock-box {
+    display: none;
+  }
+
+  .mobile-overlay {
+    position: fixed;
+    inset: 0;
+
+    z-index: 850;
+
+    background: rgba(0,0,0,.58);
+    backdrop-filter: blur(2px);
+  }
+
+  .mobile-overlay.show {
+    display: block;
+  }
+
+  /* ---------- DASHBOARD ---------- */
+
   .dashboard-hero,
   .fd-hero {
     border-radius: 18px !important;
     padding: 18px !important;
   }
 
+  /* IMPORTANT: mobile stats = 2 x 2 */
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
   .stat-card {
+    min-width: 0;
+    min-height: 112px !important;
+    padding: 14px !important;
     border-radius: 15px !important;
+  }
+
+  .stat-card > strong {
+    font-size: 22px !important;
+  }
+
+  /* IMPORTANT: mobile quick actions = 2 x 2 */
+  .quick-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .quick-card {
+    min-height: 82px !important;
+    padding: 12px !important;
+    border-radius: 14px !important;
+  }
+
+  .quick-card button,
+  .quick-card a {
+    width: 100% !important;
+    min-height: 44px !important;
   }
 
   .panel,
@@ -783,17 +1280,23 @@ textarea:focus {
     border-radius: 16px !important;
   }
 
-  .topbar {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
+  /* ---------- AUTH ---------- */
 
-  .pin-card,
   .auth-card,
+  .pin-card,
   .auth-box {
     width: 100%;
+    max-width: 430px;
+
     padding: 25px 18px;
+
     border-radius: 22px !important;
+  }
+
+  .auth-logo img,
+  .pin-logo img {
+    max-width: 190px;
+    max-height: 65px;
   }
 
   .pin-keypad {
@@ -806,6 +1309,29 @@ textarea:focus {
   .keypad-btn {
     min-height: 58px;
   }
+
+  /* ---------- DETAILS ---------- */
+
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .panel-actions .primary-btn,
+  .panel-actions .secondary-btn {
+    flex: 1;
+    min-width: 130px;
+  }
+
+  /* ---------- SIDEBAR ---------- */
+
+  .app-shell.menu-open .sidebar {
+    transform: translateX(0);
+  }
 }
 
 /* =========================================================
@@ -813,6 +1339,31 @@ textarea:focus {
 ========================================================= */
 
 @media (max-width: 420px) {
+
+  .page-content {
+    padding: 10px;
+  }
+
+  .stats-grid {
+    gap: 8px !important;
+  }
+
+  .stat-card {
+    min-height: 104px !important;
+    padding: 12px !important;
+  }
+
+  .stat-card > strong {
+    font-size: 20px !important;
+  }
+
+  .quick-actions {
+    gap: 8px !important;
+  }
+
+  .quick-card {
+    min-height: 78px !important;
+  }
 
   .pin-keypad {
     max-width: 270px;
@@ -827,6 +1378,11 @@ textarea:focus {
   .pin-dot {
     width: 10px;
     height: 10px;
+  }
+
+  .panel-actions .primary-btn,
+  .panel-actions .secondary-btn {
+    min-width: 0;
   }
 }
 
@@ -862,22 +1418,40 @@ textarea:focus {
 }
 
 /* =========================================================
-   FITDESK SHELL / MOBILE MENU PATCH
+   FINAL MOBILE SAFETY OVERRIDES
+   Prevents browser-default white controls
 ========================================================= */
-.app-shell{display:flex;min-height:100vh;position:relative}
-.sidebar{width:250px;min-width:250px;position:fixed;left:0;top:0;bottom:0;z-index:900;display:flex;flex-direction:column;padding:18px 14px;overflow-y:auto}
-.sidebar-brand{display:flex;align-items:center;gap:10px;padding:8px 8px 18px}.sidebar-brand strong{display:block}.sidebar-brand span{display:block;font-size:10px;letter-spacing:.12em}.side-nav{display:flex;flex-direction:column;gap:5px}.nav-item{width:100%;display:flex;align-items:center;gap:10px;padding:11px 12px}.nav-icon{width:24px;text-align:center}.sidebar-bottom{margin-top:auto;padding:14px 4px}.sidebar-user{display:flex;align-items:center;gap:9px;margin-bottom:10px}.sidebar-user strong,.sidebar-user span{display:block}.sidebar-user span{font-size:11px;color:#687381}.avatar,.top-avatar{display:grid;place-items:center;border-radius:50%;background:rgba(0,168,255,.12);color:#fff}.avatar{width:34px;height:34px}.main-area{width:100%;min-width:0;margin-left:250px}.topbar{min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 22px;position:sticky;top:0;z-index:700;background:rgba(5,7,10,.88);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.05)}.topbar-left{display:flex;align-items:center;gap:12px;min-width:0}.topbar-right{display:flex;align-items:center;gap:10px}.top-avatar{width:36px;height:36px}.hamburger,.back-btn{display:none}.page-content{padding:20px;max-width:1500px;margin:auto}.mobile-overlay{display:none}
-@media(max-width:800px){.sidebar{transform:translateX(-105%);transition:transform .22s ease;box-shadow:20px 0 70px rgba(0,0,0,.55)}.sidebar.mobile-open{transform:translateX(0)}.main-area{margin-left:0}.hamburger,.back-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.035);color:#fff}.back-btn{display:none}.mobile-overlay{position:fixed;inset:0;z-index:850;background:rgba(0,0,0,.58);backdrop-filter:blur(2px)}.mobile-overlay.show{display:block}.topbar{padding:10px 12px}.topbar h1{font-size:18px}.topbar p{margin:2px 0 0;font-size:11px}.live-clock{display:none}.page-content{padding:12px}.app-shell.menu-open .sidebar{transform:translateX(0)}}
 
-/* =========================================================
-   FITDESK FINAL UI POLISH
-========================================================= */
-.panel-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-.secondary-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 13px;border:1px solid rgba(255,255,255,.10);border-radius:10px;background:rgba(255,255,255,.045);color:#fff;text-decoration:none;cursor:pointer;font:inherit}
-.secondary-btn:hover{background:rgba(255,255,255,.08)}
-.small-btn{display:inline-flex;align-items:center;justify-content:center;margin:2px;padding:7px 9px;border:1px solid rgba(255,255,255,.09);border-radius:8px;background:rgba(255,255,255,.035);color:#fff;text-decoration:none;cursor:pointer;font:inherit;font-size:12px}
-.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
-.detail-grid>div,.muted-block{padding:12px;border:1px solid rgba(255,255,255,.06);border-radius:12px;background:rgba(255,255,255,.025)}
-.detail-grid span{display:block;color:#7d8996;font-size:11px;margin-bottom:5px}.detail-grid strong{display:block;color:#fff}
-.modal-actions{margin-top:8px}
-@media(max-width:600px){.detail-grid{grid-template-columns:1fr}.panel-actions{width:100%;justify-content:flex-start}.panel-actions .primary-btn,.panel-actions .secondary-btn{flex:1;min-width:130px}.small-btn{padding:7px 8px}}
+@media (max-width: 800px) {
+
+  button,
+  .quick-card button,
+  .quick-card a,
+  .primary-btn,
+  .secondary-btn,
+  .small-btn {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  button:not(.pin-eye):not(.pin-backspace) {
+    color: #fff;
+  }
+
+  .quick-card button {
+    background:
+      linear-gradient(
+        135deg,
+        rgba(212,168,58,.14),
+        rgba(212,168,58,.035)
+      ) !important;
+
+    border: 1px solid rgba(212,168,58,.20) !important;
+    color: #fff !important;
+  }
+
+  .stats-grid > *,
+  .quick-actions > * {
+    min-width: 0;
+  }
+}
