@@ -1232,7 +1232,7 @@ function shell(pageContent) {
 // DASHBOARD
 // ============================================================
 
-async function dashboard() {
+async function dashboard() { 
 
   if (!gymId) {
     return `
