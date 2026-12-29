@@ -1,63 +1,27 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
+<script>
+window.addEventListener("error", function(event) {
+  var app = document.getElementById("app");
 
-  <meta
-    name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=cover"
-  >
+  if (app && !app.innerHTML.trim()) {
+    app.innerHTML =
+      '<div style="min-height:100vh;background:#080a0f;color:white;font-family:system-ui;padding:32px">' +
+      '<h2>FITDESK startup error</h2>' +
+      '<p>' + (event.message || "Unknown JavaScript error") + '</p>' +
+      '</div>';
+  }
+});
 
-  <meta name="theme-color" content="#080a0f">
+window.addEventListener("unhandledrejection", function(event) {
+  var app = document.getElementById("app");
 
-  <meta
-    name="description"
-    content="FITDESK — professional gym management software"
-  >
+  if (app && !app.innerHTML.trim()) {
+    app.innerHTML =
+      '<div style="min-height:100vh;background:#080a0f;color:white;font-family:system-ui;padding:32px">' +
+      '<h2>FITDESK startup error</h2>' +
+      '<p>Required service failed while loading FITDESK.</p>' +
+      '</div>';
+  }
+});
+</script>
 
-  <link rel="manifest" href="./manifest.json">
-
-  <title>FITDESK — Gym Management</title>
-
-  <link rel="stylesheet" href="./styles.css">
-</head>
-
-<body>
-  <div id="app"></div>
-
-  <script>
-    window.addEventListener('error', function (event) {
-      var app = document.getElementById('app');
-
-      if (app && !app.innerHTML.trim()) {
-        app.innerHTML =
-          '<div style="min-height:100vh;background:#080a0f;color:#fff;font-family:system-ui;padding:32px;box-sizing:border-box">' +
-          '<h2>FITDESK startup error</h2>' +
-          '<p>The app could not start.</p>' +
-          '<pre style="white-space:pre-wrap;color:#ff8a8a">' +
-          String(event.error?.message || event.message || 'Unknown JavaScript error') +
-          '</pre></div>';
-      }
-    });
-
-    window.addEventListener('unhandledrejection', function (event) {
-      var app = document.getElementById('app');
-
-      if (app && !app.innerHTML.trim()) {
-        app.innerHTML =
-          '<div style="min-height:100vh;background:#080a0f;color:#fff;font-family:system-ui;padding:32px;box-sizing:border-box">' +
-          '<h2>FITDESK startup error</h2>' +
-          '<p>A required service failed while loading FITDESK.</p>' +
-          '<pre style="white-space:pre-wrap;color:#ff8a8a">' +
-          String(event.reason?.message || event.reason || 'Unknown startup error') +
-          '</pre></div>';
-      }
-    });
-  </script>
-
-  <script
-    type="module"
-    src="./app.js?v=20261229"
-  ></script>
-</body>
-</html>
+<script type="module" src="./app.js?v=20261229"></script>
